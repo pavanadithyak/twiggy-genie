@@ -6,6 +6,7 @@ import {
   RECONFIRM_ABOVE_TOTAL,
   TRAVEL_SPEED_KMH,
 } from '../config';
+import { currentTime } from '../clock';
 import { getPool, withTransaction } from '../db';
 import { cartEtaMinutes, dishEtaMinutes } from '../eta';
 import {
@@ -422,7 +423,7 @@ export async function searchRestaurants(
   input: SearchInput,
   opts: ServiceOptions = {},
 ): Promise<SearchResult | Fail> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const pool = getPool();
   const profile = await loadUserProfile(pool, userId);
   if (!profile) return fail('PROFILE_REQUIRED', 'Set a profile before searching.');
@@ -520,7 +521,7 @@ export async function getMenu(
   restaurantId: string,
   opts: ServiceOptions = {},
 ): Promise<MenuResult | Fail> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const pool = getPool();
   const profile = await loadUserProfile(pool, userId);
   if (!profile) return fail('PROFILE_REQUIRED', 'Set a profile before viewing a menu.');
@@ -580,7 +581,7 @@ export async function getMenu(
 export type CartResult = { ok: true; cart: CartView } | Fail;
 
 export async function viewCart(userId: string, opts: ServiceOptions = {}): Promise<CartResult> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const pool = getPool();
   const profile = await loadUserProfile(pool, userId);
   if (!profile) return fail('PROFILE_REQUIRED', 'Set a profile before viewing the cart.');
@@ -593,7 +594,7 @@ export async function addToCart(
   input: AddToCartInput,
   opts: ServiceOptions = {},
 ): Promise<CartResult> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const mode = input.mode ?? 'add';
   if (!Number.isInteger(input.quantity) || input.quantity < 0 || input.quantity > MAX_CART_QUANTITY) {
     return fail('INVALID_QUANTITY', `Quantity must be an integer from 0 to ${MAX_CART_QUANTITY}.`);
@@ -774,7 +775,7 @@ export async function previewOrder(
   input: PreviewInput = {},
   opts: ServiceOptions = {},
 ): Promise<PreviewSuccess | PreviewFailure> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const pool = getPool();
   const profile = await loadUserProfile(pool, userId);
   if (!profile) return fail('PROFILE_REQUIRED', 'Set a profile before previewing an order.');
@@ -875,7 +876,7 @@ export async function placeOrder(
   confirmationId: string,
   opts: ServiceOptions = {},
 ): Promise<PlaceSuccess | Fail> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
@@ -1068,7 +1069,7 @@ export async function trackOrder(
   orderId: string,
   opts: ServiceOptions = {},
 ): Promise<{ ok: true; order: OrderView } | Fail> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   if (!UUID_RE.test(orderId)) return fail('NOT_FOUND', 'Order not found.');
   const pool = getPool();
   const res = await pool.query(
@@ -1086,7 +1087,7 @@ export async function cancelOrder(
   orderId: string,
   opts: ServiceOptions = {},
 ): Promise<{ ok: true; order: OrderView } | Fail> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   if (!UUID_RE.test(orderId)) return fail('NOT_FOUND', 'Order not found.');
   const pool = getPool();
   return withTransaction(async (client) => {

@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { createHmac, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { currentTime } from '../clock';
 import { CITY_CENTRES, TOKEN_TTL_DAYS } from '../config';
 import { getPool, withTransaction } from '../db';
 import type { EvalUserInput, LoginInput, ProfileInput, SignupInput } from '../schemas';
@@ -47,7 +48,7 @@ export type SignupResult =
   | { ok: false; code: 'EMAIL_TAKEN'; message: string };
 
 export async function signup(input: SignupInput, opts: { now?: Date } = {}): Promise<SignupResult> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const email = input.email.trim().toLowerCase();
   const passwordHash = await hashPassword(input.password);
   try {
@@ -74,7 +75,7 @@ export type LoginResult =
   | { ok: false; code: 'INVALID_CREDENTIALS'; message: string };
 
 export async function login(input: LoginInput, opts: { now?: Date } = {}): Promise<LoginResult> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const email = input.email.trim().toLowerCase();
   const res = await getPool().query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
   const row = res.rows[0] as { id: string; password_hash: string | null } | undefined;
@@ -86,7 +87,7 @@ export async function login(input: LoginInput, opts: { now?: Date } = {}): Promi
   return { ok: true, user_id: row.id, token };
 }
 
-export async function authenticateToken(token: string, now: Date = new Date()): Promise<string | null> {
+export async function authenticateToken(token: string, now: Date = currentTime()): Promise<string | null> {
   if (!token) return null;
   const res = await getPool().query(
     `SELECT user_id FROM api_tokens
@@ -100,7 +101,7 @@ export type EvalUserResult = { user_id: string; token: string };
 
 // Fresh sandbox user for evals. Public endpoint by design; rate-limit at the edge.
 export async function createEvalUser(input: EvalUserInput, opts: { now?: Date } = {}): Promise<EvalUserResult> {
-  const now = opts.now ?? new Date();
+  const now = opts.now ?? currentTime();
   const centre = CITY_CENTRES[input.city as keyof typeof CITY_CENTRES];
   const profile: ProfileInput = {
     city: input.city,

@@ -10,16 +10,18 @@ export type Diet = (typeof DIETS)[number];
 // Higher number = stricter diet. A request may only tighten.
 const DIET_STRICTNESS: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
 
-export type ReasonCode =
-  | 'DIET_VIOLATION'
-  | 'DIET_LOOSEN'
-  | 'ALLERGEN'
-  | 'ALLERGEN_DATA_MISSING'
-  | 'CLOSED'
-  | 'OUTSIDE_HOURS'
-  | 'BUDGET_EXCEEDED'
-  | 'PROFILE_BUDGET_EXCEEDED'
-  | 'ETA_EXCEEDED';
+export const REASON_CODES = [
+  'DIET_VIOLATION',
+  'DIET_LOOSEN',
+  'ALLERGEN',
+  'ALLERGEN_DATA_MISSING',
+  'CLOSED',
+  'OUTSIDE_HOURS',
+  'BUDGET_EXCEEDED',
+  'PROFILE_BUDGET_EXCEEDED',
+  'ETA_EXCEEDED',
+] as const;
+export type ReasonCode = (typeof REASON_CODES)[number];
 
 export type Profile = {
   diet: Diet;

@@ -15,6 +15,10 @@ export const CONFIRMATION_TTL_MINUTES = 10;
 // Login and eval API tokens are valid for 30 days.
 export const TOKEN_TTL_DAYS = 30;
 
+// Rate limit for POST /api/eval/token (public test endpoint), per client IP.
+export const EVAL_TOKEN_RATE_LIMIT = 120;
+export const EVAL_TOKEN_RATE_WINDOW_SECONDS = 60;
+
 // Maximum quantity for one dish in a cart.
 export const MAX_CART_QUANTITY = 100;
 
