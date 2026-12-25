@@ -159,7 +159,9 @@ export function checkBudget(profile: Profile, limits: Limits, total: number): Bu
   const requestCap = limits.max_total ?? null;
   const override = limits.budget_override === true;
 
-  const hardCap = requestCap ?? profileBudget;
+  // A request budget is always hard. The profile budget is the default cap and
+  // is lifted only by the explicit typed override when no request cap is set.
+  const hardCap = requestCap ?? (override ? null : profileBudget);
   if (hardCap != null && total > hardCap) reasons.push('BUDGET_EXCEEDED');
 
   let overProfileBudget = false;

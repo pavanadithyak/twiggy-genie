@@ -30,9 +30,9 @@ Public by design: rate-limit, sandbox these users.
 |---|---|---|
 | search_restaurants | cuisine?, veg?, max_price?, min_rating?, max_eta_min?, exclude_allergens? | open and safe results only |
 | get_menu | restaurant_id | safe dishes; blocked ones listed with reason |
-| add_to_cart | dish_id, quantity, mode: add (default) or set, constraints? | set + 0 removes. One restaurant per cart |
+| add_to_cart | dish_id, quantity, mode: add (default) or set, constraints? | set + 0 removes. One restaurant per cart. `constraints` is typed: `diet?`, `exclude_allergens?`, `max_total?`, `max_eta_min?`, `budget_override?` |
 | view_cart | none | items, total, ETA, active limits |
-| preview_order | acknowledged_total? | returns confirmation_id |
+| preview_order | acknowledged_total? | returns confirmation_id, total, over_profile_budget, profile_budget, budget_override_applied, active limits |
 | place_order | confirmation_id | |
 | track_order | order_id | |
 | cancel_order | order_id | only PLACED or ACCEPTED (assumption) |
@@ -45,6 +45,7 @@ Used by search, menu, add, preview AND place. Returns ok or reasons.
 - Diet: jain = veg and jain_friendly; veg = veg; eggetarian = veg or egg (`veg_type = egg`); nonveg = all. Egg allergen always blocks.
 - Diet and allergens: request may tighten profile, never loosen.
 - Budget: profile budget is the default cap on search and normal carts. A budget stated in the request is a hard cap for that order and is never exceeded. The user may exceed the profile budget only by an explicit request (higher amount or clear bulk order); this override is an explicit server input in code, not only a prompt rule. Preview must state when the cart is above the profile budget. Total above ₹2,000 still needs the first `requires_reconfirmation` step.
+- Budget override (typed input): `budget_override` is a boolean on `add_to_cart` `constraints` (also `POST /api/cart`). It is stored on the cart and checked by the policy engine. It lifts only the profile budget cap. A budget stated in the request (`max_total`, or `max_price` in search) is a hard cap and `budget_override` can never exceed it. `checkBudget` always reports `PROFILE_BUDGET_EXCEEDED` when the total is above the profile budget and the override is off. Preview shows `profile_budget`, `over_profile_budget`, `budget_override_applied` and says in its message when the cart is above the profile budget or uses the override. Add, preview and place all run the same policy check, so a cart above the profile budget is blocked unless the typed override is set.
 - ETA: request value replaces the default, user may change it. Hard cap on cart ETA. Eval users use a fixed city-centre point per city (see DATA_NOTES.md). Travel = straight-line distance / 20 km/h, speed in config.
 - Closed restaurant: blocked if `is_open=false` OR Asia/Kolkata clock is outside `open_hours` (handle `18:00-02:00` as overnight). Clock is Asia/Kolkata, injectable for tests. Evals use 20:00 IST, recorded in README.
 

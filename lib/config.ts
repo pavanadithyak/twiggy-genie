@@ -9,6 +9,23 @@ export const SPICY_MIN_SPICE_LEVEL = 3;
 // Totals above this need the first reconfirmation step in preview.
 export const RECONFIRM_ABOVE_TOTAL = 2000;
 
+// Confirmation ids are valid for 10 minutes and single use.
+export const CONFIRMATION_TTL_MINUTES = 10;
+
+// Login and eval API tokens are valid for 30 days.
+export const TOKEN_TTL_DAYS = 30;
+
+// Maximum quantity for one dish in a cart.
+export const MAX_CART_QUANTITY = 100;
+
+// Order status is derived from placed_at and the clock. Minutes after placing.
+export const ORDER_STATUS_MINUTES = {
+  accepted: 2,
+  preparing: 5,
+  out_for_delivery: 15,
+  delivered: 40,
+} as const;
+
 // Fixed eval user points, one per city (docs/DATA_NOTES.md).
 export const CITY_CENTRES = {
   Bengaluru: { lat: 12.9716, lng: 77.5946 },

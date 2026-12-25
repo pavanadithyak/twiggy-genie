@@ -236,6 +236,13 @@ describe('budget rules and override', () => {
     expect(r.overProfileBudget).toBe(true);
   });
 
+  it('allows an override above the profile budget with no request budget', () => {
+    const limits: Limits = { budget_override: true };
+    const r = checkBudget(vegProfile, limits, 2500);
+    expect(r.ok).toBe(true);
+    expect(r.overProfileBudget).toBe(true);
+  });
+
   it('never exceeds the request budget, even with an override', () => {
     const limits: Limits = { max_total: 2500, budget_override: true };
     const r = checkBudget(vegProfile, limits, 2501);
