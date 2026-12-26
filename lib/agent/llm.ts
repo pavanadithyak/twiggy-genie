@@ -213,6 +213,7 @@ export class LlmClient {
         model,
         messages: toWireMessages(messages),
         max_completion_tokens: 1500,
+        temperature: 0,
       };
       if (tools.length > 0) {
         body.tools = tools;

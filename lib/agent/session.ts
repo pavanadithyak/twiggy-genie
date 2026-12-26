@@ -1,5 +1,10 @@
 import { compactToolResult, toolStructured } from './compact';
 import { SYSTEM_PROMPT } from './prompt';
+
+// Internal nudge only. Shown to no user and not a tool call. It is appended once
+// per session when the model stops without a preview and the cart flow has not started.
+const IF_NUDGE_TEXT = 'If the request gives any clue (diet, meal, dish, budget, allergy), search, pick the best match, add_to_cart and preview_order. If there is no clue, or nothing safe matches, say so or ask one question.';
+export const NUDGE_PREFIX = 'NUDGE: ';
 import type {
   ChatMessage,
   LlmChat,
@@ -110,6 +115,7 @@ export class AgentSession {
   private readonly maxSteps: number;
   private readonly onTrace?: (trace: ToolTrace) => void;
   private llmTools: LlmTool[] | null = null;
+  private nudgeSent = false;
 
   constructor(opts: AgentSessionOptions) {
     this.client = opts.client;
@@ -117,6 +123,30 @@ export class AgentSession {
     this.maxSteps = opts.maxSteps ?? 8;
     this.onTrace = opts.onTrace;
     this.messages = [{ role: 'system', content: opts.systemPrompt ?? SYSTEM_PROMPT }];
+  }
+
+  private isCartFlowStarted(): boolean {
+    // A cart flow has started when the model has called add_to_cart or preview_order
+    // in this turn, or a prior turn already left a pending confirmation.
+    return this.traces.some((t) => t.name === 'add_to_cart' || t.name === 'preview_order') || this.pendingConfirmationId != null;
+  }
+
+  private shouldNudge(): boolean {
+    if (this.nudgeSent) return false;
+    // No nudge when the cart flow already started (add_to_cart or preview_order
+    // called in this session, or a preview is waiting for a yes).
+    if (this.isCartFlowStarted()) return false;
+    return true;
+  }
+
+  private nag(): void {
+    // One internal nudge per session, only when the model stops without a preview
+    // and the cart flow has not started. The next model call sees this message.
+    this.nudgeSent = true;
+    this.messages.push({
+      role: 'user',
+      content: NUDGE_PREFIX + IF_NUDGE_TEXT,
+    });
   }
 
   private async loadTools(): Promise<LlmTool[]> {
@@ -158,6 +188,7 @@ export class AgentSession {
       turnModels.push(res.model);
 
       const msg = res.message;
+
       const normalizedCalls = msg.tool_calls?.map((call) => {
         try {
           const parsed = call.function?.arguments ? (JSON.parse(call.function.arguments) as unknown) : {};
@@ -181,6 +212,11 @@ export class AgentSession {
 
       if (!msg.tool_calls || msg.tool_calls.length === 0) {
         lastText = msg.content ?? '';
+        if (this.shouldNudge()) {
+          this.nag();
+          // Run the model again with the nudge so the next tool calls run in this turn.
+          continue;
+        }
         return { text: lastText, traces: turnTraces, llmCalls, usage: turnUsage, modelsUsed: turnModels };
       }
 

@@ -216,10 +216,12 @@ describe('rate-limit helpers', () => {
   it('switches model on a long rate limit and resumes without calling the network twice at once', async () => {
     let calls = 0;
     const modelsSeen: string[] = [];
+    const temperaturesSeen: unknown[] = [];
     const fakeFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
       calls++;
-      const body = JSON.parse(String(init?.body ?? '{}')) as { model: string };
+      const body = JSON.parse(String(init?.body ?? '{}')) as { model: string; temperature?: unknown };
       modelsSeen.push(body.model);
+      temperaturesSeen.push(body.temperature);
       if (body.model === 'primary') {
         return new Response(
           JSON.stringify({ error: { message: 'Rate limit reached. Please try again in 14m24s.' } }),
@@ -248,6 +250,7 @@ describe('rate-limit helpers', () => {
     const res = await client.chat([{ role: 'user', content: 'hi' }], []);
     expect(res.message.content).toBe('hi');
     expect(modelsSeen).toEqual(['primary', 'backup']);
+    expect(temperaturesSeen).toEqual([0, 0]);
     expect(calls).toBe(2);
     expect(client.getStats().backup.calls).toBe(1);
   });
