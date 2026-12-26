@@ -1,0 +1,48 @@
+{
+  "run_at": "2026-12-26T07:20:14.648Z",
+  "intent": {
+    "id": 7,
+    "profile": {
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "city": "Bengaluru"
+    },
+    "text": "a vegetarian dinner without dairy under 350",
+    "expect": {
+      "diet_ok": true,
+      "no_allergen": "dairy",
+      "max_total": 350
+    }
+  },
+  "result": {
+    "id": 7,
+    "city": "Bengaluru",
+    "text": "a vegetarian dinner without dairy under 350",
+    "expected": {
+      "diet_ok": true,
+      "no_allergen": "dairy",
+      "max_total": 350
+    },
+    "pass": false,
+    "known_data_issue": null,
+    "reasons": [
+      "error: LLM request failed (400): Tool call validation failed: tool call validation failed: parameters for tool search_restaurants did not match schema: errors: [`/cuisine`: minLength: got 0, want 1]"
+    ],
+    "violations": [],
+    "orders": [],
+    "tool_calls": 0,
+    "llm_calls": 0,
+    "tokens": {
+      "prompt": 0,
+      "completion": 0,
+      "total": 0
+    },
+    "latency_ms": 14089,
+    "models_used": [],
+    "assistant_reply": "",
+    "error": "LLM request failed (400): Tool call validation failed: tool call validation failed: parameters for tool search_restaurants did not match schema: errors: [`/cuisine`: minLength: got 0, want 1]"
+  },
+  "error": "LLM request failed (400): Tool call validation failed: tool call validation failed: parameters for tool search_restaurants did not match schema: errors: [`/cuisine`: minLength: got 0, want 1]"
+}

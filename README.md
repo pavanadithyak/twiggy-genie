@@ -16,12 +16,14 @@ Copy `.env.example` to `.env` for local work, and set the same names in Vercel.
 |---|---|---|
 | `DATABASE_URL` | Yes | Postgres connection string (Neon or Supabase). Used by the app and seed scripts. |
 | `AUTH_SECRET` | Yes | Server secret for auth. Use a long random string. |
-| `TWIGGY_FIXED_NOW` | No | ISO time that freezes the server clock. Evals and demos use `2026-01-01T14:30:00Z` (20:00 Asia/Kolkata). Order status also uses this clock, so tracking stays at the derived status while it is set. Leave unset to use the real clock. |
+| `TWIGGY_FIXED_NOW` | No | ISO time that freezes the local server clock. Evals and demos use `2026-01-01T14:30:00Z` (20:00 Asia/Kolkata). Order status also uses this clock, so tracking stays at the derived status while it is set. **Ignored on Vercel** (`VERCEL` env is set there), which always uses the real clock. |
 | `EVAL_TOKEN_RATE_LIMIT` | No | Max `POST /api/eval/token` requests per client IP per window. Default `120`. |
 | `EVAL_TOKEN_RATE_WINDOW_SECONDS` | No | Rate-limit window in seconds. Default `60`. |
-| `LLM_PROVIDER` | Later step | LLM provider for Genie chat. |
-| `LLM_API_KEY` | Later step | LLM API key for Genie chat. |
-| `LLM_MODEL` | Later step | LLM model name for Genie chat. |
+| `LLM_PROVIDER` | Yes for evals/chat | LLM provider. Currently `groq` (OpenAI-compatible API). |
+| `LLM_API_KEY` | Yes for evals/chat | LLM API key. Never commit it. |
+| `LLM_MODEL` | Yes for evals/chat | Tool-calling model. Free Groq tier model used here: `openai/gpt-oss-20b`. |
+| `LLM_FALLBACK_MODELS` | No | Comma-separated models to rotate to when a free-tier model hits its rate limit. For Groq: `openai/gpt-oss-120b,qwen/qwen3.8-27b`. |
+| `LLM_MIN_INTERVAL_MS` | No | Minimum milliseconds between calls per model. Default `18000` to stay near the free-tier token limit. |
 
 Never commit `.env`. Only `.env.example` is tracked.
 
@@ -37,11 +39,13 @@ npm run dev                 # http://127.0.0.1:3000
 
 Useful commands: `npm run typecheck`, `npm test`, `npm run build`.
 
-For deterministic evals and demos, start with a fixed clock (20:00 Asia/Kolkata):
+For deterministic local runs, start with a fixed clock (20:00 Asia/Kolkata):
 
 ```bash
 TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z npm run dev
 ```
+
+`TWIGGY_FIXED_NOW` is ignored when `VERCEL` is set, so a Vercel deployment always uses the real clock (covered by `tests/clock.test.ts`).
 
 ## Deploy to Vercel
 
@@ -52,7 +56,7 @@ TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z npm run dev
    ```
 2. Push this repo to GitHub (public).
 3. In Vercel, **Add New → Project** and import the repo.
-4. Add the environment variables from the table above for **Production** (and Preview if you use it). Set `TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z` for stable evals and demos, or leave it out to use the real clock.
+4. Add the environment variables from the table above for **Production** (and Preview if you use it). Do not set `TWIGGY_FIXED_NOW` on Vercel: it is ignored there and the app always uses the real clock.
 5. Deploy with the default build command `npm run build`.
 6. Copy your deployment domain and put it in the examples below in place of `<LIVE_URL>` (for example `twiggy-genie.vercel.app`, with no `https://` and no trailing slash).
 

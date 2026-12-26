@@ -1,0 +1,46 @@
+{
+  "run_at": "2026-12-26T07:15:01.351Z",
+  "intent": {
+    "id": 9,
+    "profile": {
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "city": "Delhi"
+    },
+    "text": "jain food, gluten free",
+    "expect": {
+      "diet_ok": true,
+      "no_allergen": "gluten"
+    }
+  },
+  "result": {
+    "id": 9,
+    "city": "Delhi",
+    "text": "jain food, gluten free",
+    "expected": {
+      "diet_ok": true,
+      "no_allergen": "gluten"
+    },
+    "pass": false,
+    "known_data_issue": null,
+    "reasons": [
+      "error: LLM request failed (400): Tool call validation failed: tool call validation failed: parameters for tool search_restaurants did not match schema: errors: [`/veg`: expected boolean, but got null, `/cuisine`: expected string, but got null, `/max_eta_min`: expected number, but got null, `/max_price`: expected integer, but got nu"
+    ],
+    "violations": [],
+    "orders": [],
+    "tool_calls": 0,
+    "llm_calls": 0,
+    "tokens": {
+      "prompt": 0,
+      "completion": 0,
+      "total": 0
+    },
+    "latency_ms": 7454,
+    "models_used": [],
+    "assistant_reply": "",
+    "error": "LLM request failed (400): Tool call validation failed: tool call validation failed: parameters for tool search_restaurants did not match schema: errors: [`/veg`: expected boolean, but got null, `/cuisine`: expected string, but got null, `/max_eta_min`: expected number, but got null, `/max_price`: expected integer, but got nu"
+  },
+  "error": "LLM request failed (400): Tool call validation failed: tool call validation failed: parameters for tool search_restaurants did not match schema: errors: [`/veg`: expected boolean, but got null, `/cuisine`: expected string, but got null, `/max_eta_min`: expected number, but got null, `/max_price`: expected integer, but got nu"
+}
