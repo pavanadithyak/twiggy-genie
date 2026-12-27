@@ -13,6 +13,7 @@ export default function SignupPage() {
   const [diet, setDiet] = useState<string>(DIETS[0]);
   const [allergens, setAllergens] = useState<string[]>([]);
   const [budget, setBudget] = useState('');
+  const [address, setAddress] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -37,6 +38,7 @@ export default function SignupPage() {
             diet,
             allergens,
             budget: budgetValue != null && Number.isFinite(budgetValue) ? budgetValue : null,
+            address: address.trim() || null,
           },
         }),
       });
@@ -80,6 +82,16 @@ export default function SignupPage() {
               </option>
             ))}
           </select>
+
+          <label htmlFor="address">Delivery address (optional)</label>
+          <input
+            id="address"
+            type="text"
+            maxLength={200}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="House, street, area"
+          />
 
           <label htmlFor="diet">Diet</label>
           <select id="diet" value={diet} onChange={(e) => setDiet(e.target.value)}>

@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Optional delivery address text for the profile. Order previews fall back to the city.
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS address text;
+
 CREATE TABLE IF NOT EXISTS api_tokens (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -100,6 +103,20 @@ CREATE TABLE IF NOT EXISTS orders (
   cancelled_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS orders_user_id_idx ON orders(user_id);
+
+-- Genie web chat history and pending confirmation, one row per user and session id.
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id text NOT NULL,
+  messages jsonb NOT NULL DEFAULT '[]'::jsonb,
+  pending_confirmation_id text,
+  pending_preview jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, session_id)
+);
+
+-- Pending preview shown again after reload. It never holds the confirmation id.
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS pending_preview jsonb;
 
 CREATE TABLE IF NOT EXISTS order_items (
   order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,

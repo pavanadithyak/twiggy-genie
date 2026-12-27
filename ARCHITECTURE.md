@@ -99,4 +99,4 @@ The saved run (`evals/results/latest.json`, `2026-12-27T11:46:36Z`) used the Gen
 - Avg 3.25 tool calls, avg 4.5 LLM calls.
 - Mean latency 78,744.9 ms, total 3,149,794 ms. Latency likely includes rate-limit waits (unverified).
 - Tokens: 582,421 prompt / 5,199 completion / 587,620 total.
-- Cost: $0 recorded. `cost_note`: "Google AI (Gemini): token cost not calculated".
+- Cost: actual spend $0 on the free tier. Estimated paid-tier cost: $0.19 for 40 intents, about $0.0047 per intent (582,421 input tokens at $0.30/M, 5,199 output tokens at $2.50/M, `gemini-3.5-flash-lite`).

@@ -1,4 +1,5 @@
 export const TOKEN_KEY = 'twiggy_token';
+export const CHAT_SESSION_KEY = 'twiggy_chat_session_id';
 
 export const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'] as const;
 export const DIETS = ['veg', 'jain', 'eggetarian', 'nonveg'] as const;
@@ -15,6 +16,17 @@ export function setToken(token: string): void {
 
 export function clearToken(): void {
   window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(CHAT_SESSION_KEY);
+}
+
+export function getChatSessionId(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(CHAT_SESSION_KEY);
+}
+
+export function setChatSessionId(sessionId: string): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(CHAT_SESSION_KEY, sessionId);
 }
 
 export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {

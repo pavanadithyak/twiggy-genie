@@ -16,6 +16,8 @@ export const profileSchema = z
     diet: dietSchema,
     allergens: z.array(allergenSchema).optional().default([]),
     budget: z.number().int().positive().nullable().optional(),
+    // Optional delivery address text. Set only from the profile page or signup.
+    address: z.string().trim().max(200).nullable().optional(),
   })
   .superRefine((value, ctx) => {
     if ((value.lat === undefined) !== (value.lng === undefined)) {

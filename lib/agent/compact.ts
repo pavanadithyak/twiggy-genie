@@ -156,6 +156,7 @@ export function compactToolResult(name: string, result: McpToolResult): unknown 
         eta_min: s.eta_min,
         restaurant: restaurantView(s.restaurant),
         items: Array.isArray(s.items) ? s.items.map(cartItemView) : [],
+        address: s.address,
         active_limits: s.active_limits,
         profile_budget: s.profile_budget,
         over_profile_budget: s.over_profile_budget,

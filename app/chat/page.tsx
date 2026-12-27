@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ChatEvent } from '@/lib/genie/chat';
-import { authHeaders, clearToken, getToken } from '../_client/api';
+import { authHeaders, clearToken, getChatSessionId, getToken, setChatSessionId } from '../_client/api';
 import { renderMarkdown, renderText, userMessage } from './_render';
 
 type TraceItem = {
@@ -40,6 +40,7 @@ type PreviewView = {
   items?: { name: string; quantity: number; price: number }[];
   total?: number;
   eta_min?: number;
+  address?: string;
   message?: string;
   profile_budget?: number | null;
   over_profile_budget?: boolean;
@@ -56,6 +57,50 @@ type OrderView = {
 };
 
 const STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+
+// Minimal Web Speech API types; the DOM library does not include them.
+type SpeechResultLike = { 0?: { transcript?: string }; isFinal?: boolean };
+type SpeechResultEventLike = { results: { length: number; [index: number]: SpeechResultLike } };
+type SpeechErrorEventLike = { error?: string };
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechResultEventLike) => void) | null;
+  onerror: ((event: SpeechErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+type SpeechWindow = Window & {
+  SpeechRecognition?: SpeechRecognitionCtor;
+  webkitSpeechRecognition?: SpeechRecognitionCtor;
+};
+
+// Strip simple markdown so text-to-speech reads plain sentences.
+function speechPlain(text: string): string {
+  return text
+    .replace(/\*\*|__|`|#/g, '')
+    .replace(/^\s*[-*]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function previewSpeech(preview: PreviewView): string {
+  const parts: string[] = [];
+  parts.push(preview.restaurant?.name ? `Order preview from ${preview.restaurant.name}.` : 'Order preview.');
+  if (preview.items && preview.items.length > 0) {
+    parts.push(`${preview.items.map((item) => `${item.quantity} ${item.name}`).join(', ')}.`);
+  }
+  if (preview.total != null) parts.push(`Total ${preview.total} rupees.`);
+  if (preview.eta_min != null) parts.push(`ETA ${preview.eta_min} minutes.`);
+  if (preview.address) parts.push(`Deliver to ${preview.address}.`);
+  if (preview.message) parts.push(preview.message);
+  parts.push('Say yes to confirm, or tell me what to change.');
+  return speechPlain(parts.join(' '));
+}
 
 function limitsText(limits: CartView['active_limits'] | undefined): string {
   if (!limits) return 'none';
@@ -94,8 +139,232 @@ export default function ChatPage() {
   const [preview, setPreview] = useState<PreviewView | null>(null);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [micSupported, setMicSupported] = useState(false);
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [readAloud, setReadAloud] = useState(false);
+  const readAloudRef = useRef(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const draftBaseRef = useRef('');
+  const finalTextRef = useRef('');
+  const wantListenRef = useRef(false);
+  const speakingPauseRef = useRef(false);
+  const ignoreEndRef = useRef(false);
+  const micTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const assistantTextRef = useRef('');
+  const previewRef = useRef<PreviewView | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Voice support is checked in the browser only, so both controls stay hidden
+  // on browsers without the Web Speech API and during server rendering.
+  useEffect(() => {
+    const w = window as SpeechWindow;
+    setMicSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setTtsSupported('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window);
+    return () => {
+      wantListenRef.current = false;
+      if (micTimerRef.current) clearTimeout(micTimerRef.current);
+      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+      micTimerRef.current = null;
+      restartTimerRef.current = null;
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        rec?.abort();
+      } catch {
+        // Ignore a recognition that is already closed.
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    readAloudRef.current = readAloud;
+    if (!readAloud && ttsSupported) {
+      window.speechSynthesis.cancel();
+      resumeAfterSpeech();
+    }
+  }, [readAloud, ttsSupported]);
+
+  function speak(text: string) {
+    if (!readAloudRef.current || !ttsSupported) return;
+    const plain = speechPlain(text);
+    if (!plain) return;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    pauseForSpeech();
+    const utterance = new SpeechSynthesisUtterance(plain);
+    utterance.lang = 'en-IN';
+    const done = () => {
+      if (!synth.speaking) resumeAfterSpeech();
+    };
+    utterance.onend = done;
+    utterance.onerror = done;
+    synth.speak(utterance);
+  }
+
+  function renderDraft(sessionFinal: string, interim: string) {
+    const parts = [draftBaseRef.current.trim(), finalTextRef.current.trim(), sessionFinal.trim(), interim.trim()];
+    setDraft(parts.filter(Boolean).join(' '));
+  }
+
+  // Add a finished chunk without repeating text that is already in the box.
+  function appendFinal(raw: string) {
+    const chunk = raw.trim();
+    if (!chunk) return;
+    const prev = finalTextRef.current.trim();
+    if (!prev) {
+      finalTextRef.current = chunk;
+      return;
+    }
+    if (prev.endsWith(chunk)) return;
+    if (chunk.startsWith(prev)) {
+      finalTextRef.current = chunk;
+      return;
+    }
+    const max = Math.min(prev.length, chunk.length);
+    for (let n = max; n > 0; n--) {
+      if (prev.slice(-n) === chunk.slice(0, n)) {
+        finalTextRef.current = `${prev}${chunk.slice(n)}`;
+        return;
+      }
+    }
+    finalTextRef.current = `${prev} ${chunk}`;
+  }
+
+  function clearMicTimers() {
+    if (micTimerRef.current) clearTimeout(micTimerRef.current);
+    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+    micTimerRef.current = null;
+    restartTimerRef.current = null;
+  }
+
+  function stopListening(discard = false) {
+    wantListenRef.current = false;
+    speakingPauseRef.current = false;
+    clearMicTimers();
+    setListening(false);
+    if (discard) ignoreEndRef.current = true;
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      try {
+        if (discard) rec.abort();
+        else rec.stop();
+      } catch {
+        // Ignore a recognition that is already closed.
+      }
+    }
+  }
+
+  function pauseForSpeech() {
+    if (!wantListenRef.current) return;
+    speakingPauseRef.current = true;
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      try {
+        rec.stop();
+      } catch {
+        // Ignore a recognition that is already closed.
+      }
+    }
+  }
+
+  function resumeAfterSpeech() {
+    if (!speakingPauseRef.current) return;
+    if (!wantListenRef.current) {
+      speakingPauseRef.current = false;
+      return;
+    }
+    if (ttsSupported && window.speechSynthesis.speaking) return;
+    speakingPauseRef.current = false;
+    if (!recognitionRef.current) startRecognition();
+  }
+
+  function scheduleRestart() {
+    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+    restartTimerRef.current = setTimeout(() => {
+      restartTimerRef.current = null;
+      if (wantListenRef.current && !speakingPauseRef.current && !recognitionRef.current) {
+        startRecognition();
+      }
+    }, 200);
+  }
+
+  // Start one recognition session. onend restarts it while listening stays on.
+  function startRecognition() {
+    const w = window as SpeechWindow;
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) {
+      stopListening();
+      return;
+    }
+    if (recognitionRef.current) return;
+    const recognition = new Ctor();
+    recognition.lang = 'en-IN';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    let sessionFinal = '';
+    recognition.onresult = (event) => {
+      let finals = '';
+      let interim = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        const text = result[0]?.transcript ?? '';
+        if (result.isFinal) finals += text;
+        else interim += text;
+      }
+      sessionFinal = finals;
+      renderDraft(finals, interim);
+    };
+    recognition.onerror = (event) => {
+      const error = event.error ?? '';
+      if (error === 'not-allowed' || error === 'audio-capture' || error === 'network') {
+        ignoreEndRef.current = false;
+        stopListening(true);
+      }
+    };
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) recognitionRef.current = null;
+      if (!ignoreEndRef.current) {
+        appendFinal(sessionFinal);
+        renderDraft('', '');
+      }
+      ignoreEndRef.current = false;
+      if (wantListenRef.current && !speakingPauseRef.current) scheduleRestart();
+    };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      stopListening();
+    }
+  }
+
+  // The mic only fills the text box. It toggles listening; it never sends a message.
+  function toggleMic() {
+    if (wantListenRef.current) {
+      stopListening();
+      return;
+    }
+    const w = window as SpeechWindow;
+    if (!(w.SpeechRecognition || w.webkitSpeechRecognition)) return;
+    draftBaseRef.current = draft.trim() ? `${draft.trim()} ` : '';
+    finalTextRef.current = '';
+    ignoreEndRef.current = false;
+    wantListenRef.current = true;
+    const speakingNow = ttsSupported && window.speechSynthesis.speaking;
+    speakingPauseRef.current = speakingNow;
+    clearMicTimers();
+    setListening(true);
+    if (!speakingNow) startRecognition();
+    micTimerRef.current = setTimeout(() => stopListening(), 60000);
+  }
 
   useEffect(() => {
     if (!getToken()) {
@@ -103,6 +372,32 @@ export default function ChatPage() {
       return;
     }
     const load = async () => {
+      const saved = getChatSessionId();
+      if (saved) {
+        setSessionId(saved);
+        const res = await fetch(`/api/chat/session?session_id=${encodeURIComponent(saved)}`, {
+          headers: authHeaders(),
+        });
+        if (res.status === 401) {
+          clearToken();
+          router.replace('/login');
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          messages?: { role: 'user' | 'assistant'; text: string }[];
+          preview?: PreviewView | null;
+        };
+        if (res.ok && data.ok) {
+          if (Array.isArray(data.messages) && data.messages.length > 0) {
+            setMessages(data.messages.map((m) => ({ role: m.role, text: m.text })));
+          }
+          if (data.preview) {
+            previewRef.current = data.preview;
+            setPreview(data.preview);
+          }
+        }
+      }
       const res = await fetch('/api/cart', { headers: authHeaders() });
       if (res.status === 401) {
         clearToken();
@@ -214,14 +509,17 @@ export default function ChatPage() {
     switch (ev.type) {
       case 'session':
         setSessionId(ev.session_id);
+        setChatSessionId(ev.session_id);
         break;
       case 'trace':
         patchLast((m) => ({ ...m, traces: [...(m.traces ?? []), ev.trace as TraceItem] }));
         break;
       case 'message':
+        assistantTextRef.current = ev.text;
         patchLast((m) => ({ ...m, text: ev.text }));
         break;
       case 'preview':
+        previewRef.current = ev.preview as unknown as PreviewView;
         setPreview(ev.preview as unknown as PreviewView);
         break;
       case 'cart':
@@ -230,10 +528,18 @@ export default function ChatPage() {
       case 'order':
         if (ev.order) setOrder(ev.order as unknown as OrderView);
         break;
-      case 'done':
+      case 'done': {
         if (!ev.pending) setPreview(null);
         else if (ev.preview) setPreview(ev.preview as unknown as PreviewView);
+        const speechParts: string[] = [];
+        if (assistantTextRef.current) speechParts.push(assistantTextRef.current);
+        const spokenPreview = ev.pending
+          ? ((ev.preview as unknown as PreviewView | null) ?? previewRef.current)
+          : null;
+        if (spokenPreview) speechParts.push(previewSpeech(spokenPreview));
+        if (speechParts.length > 0) speak(speechParts.join(' '));
         break;
+      }
       case 'error':
         patchLast((m) => ({
           ...m,
@@ -247,7 +553,10 @@ export default function ChatPage() {
 
   async function send(input: { text?: string; action?: 'confirm' }) {
     if (busy) return;
+    stopListening(true);
     setBusy(true);
+    assistantTextRef.current = '';
+    previewRef.current = null;
     if (input.text) {
       setMessages((prev) => [...prev, { role: 'user', text: input.text as string }]);
     } else if (input.action === 'confirm') {
@@ -319,6 +628,16 @@ export default function ChatPage() {
         <div className="chat-head">
           <strong>Twiggy Genie</strong>
           <div className="row">
+            {ttsSupported && (
+              <button
+                type="button"
+                className={`secondary voice-toggle${readAloud ? ' active' : ''}`}
+                aria-pressed={readAloud}
+                onClick={() => setReadAloud((v) => !v)}
+              >
+                Read aloud: {readAloud ? 'on' : 'off'}
+              </button>
+            )}
             <button
               type="button"
               className="secondary"
@@ -380,6 +699,7 @@ export default function ChatPage() {
                 Total: ₹{preview.total ?? '?'}
                 {preview.eta_min != null ? ` · ETA ${preview.eta_min} min` : ''}
               </div>
+              {preview.address && <div>Deliver to: {renderText(preview.address)}</div>}
               {preview.message && <div className="muted">{userMessage(preview.message)}</div>}
               {!preview.message && preview.over_profile_budget && (
                 <div className="muted">Above your profile budget.</div>
@@ -426,6 +746,23 @@ export default function ChatPage() {
               }
             }}
           />
+          {micSupported && (
+            <button
+              type="button"
+              className={`secondary mic-btn${listening ? ' listening' : ''}`}
+              aria-pressed={listening}
+              aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+              disabled={busy}
+              onClick={toggleMic}
+            >
+              {listening ? 'Listening...' : 'Speak'}
+            </button>
+          )}
+          {listening && (
+            <span className="muted" role="status">
+              Listening...
+            </span>
+          )}
           <button type="submit" disabled={busy || !draft.trim()}>
             Send
           </button>

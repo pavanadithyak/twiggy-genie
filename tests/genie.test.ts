@@ -8,7 +8,8 @@ import {
   type McpToolClient,
   type McpToolInfo,
 } from '../lib/agent';
-import { isExplicitYes, isUsualRequest, runChatTurn } from '../lib/genie/chat';
+import { isExplicitNo, isExplicitYes, isUsualRequest, runChatTurn } from '../lib/genie/chat';
+import { SYSTEM_PROMPT } from '../lib/agent/prompt';
 import { pickUsualOrder } from '../lib/usual';
 
 function fakeMcp(states: Record<string, (args: Record<string, unknown>) => Record<string, unknown>>) {
@@ -99,6 +100,24 @@ describe('isExplicitYes', () => {
     }
     for (const no of ['', 'no', 'not yet', 'yes but make it two', 'yes, add a coke', 'change it', 'make it two', 'confirm after I check', 'cancel']) {
       expect(isExplicitYes(no), no).toBe(false);
+    }
+  });
+
+  it('accepts Hinglish plain yes only and treats a Hinglish yes-with-change as an edit', () => {
+    for (const yes of ['haan', 'Haan!', 'haan kar do', 'han kar do', 'haan ji', 'theek hai', 'order kar do']) {
+      expect(isExplicitYes(yes), yes).toBe(true);
+    }
+    for (const no of ['nahi', 'haan but do kar do', 'haan do kar do', 'haan aur ek coke add karo', 'haan change karo']) {
+      expect(isExplicitYes(no), no).toBe(false);
+    }
+  });
+
+  it('recognizes a clear no such as nahi, but not a no with a change', () => {
+    for (const no of ['nahi', 'Nahi!', 'nahin', 'no', 'cancel', 'not now', 'nahi kar do']) {
+      expect(isExplicitNo(no), no).toBe(true);
+    }
+    for (const notNo of ['', 'haan', 'nahi but make it two', 'nahi, add a coke', 'nahi change karo']) {
+      expect(isExplicitNo(notNo), notNo).toBe(false);
     }
   });
 });
@@ -217,6 +236,90 @@ describe('Genie chat turn: place_order is app-only and needs an explicit yes', (
     expect(confirmed.confirmed).toBe(true);
     expect(confirmed.placed?.ok).toBe(true);
     expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(1);
+  });
+});
+
+describe('Genie Hinglish confirmation', () => {
+  it('places an order for "haan" and "haan kar do"', async () => {
+    for (const yes of ['haan', 'haan kar do']) {
+      const mcp = fakeMcp(previewStates(['conf-1']));
+      const scripted = scriptedChat([
+        toolCall('c1', 'add_to_cart', { dish_id: 'D1', quantity: 1, mode: 'add' }),
+        toolCall('c2', 'preview_order', {}),
+        { message: { role: 'assistant', content: 'Preview ready. Confirm?' } },
+      ]);
+      const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+      const first = await runChatTurn(session, { text: 'ek dosa order karo' });
+      expect(first.pendingConfirmationId).toBe('conf-1');
+
+      const out = await runChatTurn(session, { text: yes });
+      expect(out.confirmed, yes).toBe(true);
+      expect(out.placed?.ok, yes).toBe(true);
+      expect(out.llmCalls, yes).toBe(0);
+      expect(mcp.calls.filter((c) => c.name === 'place_order')).toEqual([
+        { name: 'place_order', arguments: { confirmation_id: 'conf-1' } },
+      ]);
+    }
+  });
+
+  it('treats "haan but do kar do" as an edit and places nothing', async () => {
+    const mcp = fakeMcp(previewStates(['conf-1', 'conf-2']));
+    const scripted = scriptedChat([
+      toolCall('c1', 'add_to_cart', { dish_id: 'D1', quantity: 1, mode: 'add' }),
+      toolCall('c2', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Preview ready. Confirm?' } },
+      toolCall('c3', 'add_to_cart', { dish_id: 'D1', quantity: 2, mode: 'set' }),
+      toolCall('c4', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Updated preview for two. Confirm?' } },
+    ]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const first = await runChatTurn(session, { text: 'ek dosa order karo' });
+    expect(first.pendingConfirmationId).toBe('conf-1');
+
+    const edit = await runChatTurn(session, { text: 'haan but do kar do' });
+    expect(edit.confirmed).toBe(false);
+    expect(edit.placed).toBeUndefined();
+    expect(edit.llmCalls).toBe(3);
+    expect(edit.pendingConfirmationId).toBe('conf-2');
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(0);
+    expect(session.traces.some((t) => t.name === 'place_order')).toBe(false);
+  });
+
+  it('places nothing for "nahi" and drops the waiting preview', async () => {
+    const mcp = fakeMcp(previewStates(['conf-1']));
+    const scripted = scriptedChat([
+      toolCall('c1', 'add_to_cart', { dish_id: 'D1', quantity: 1, mode: 'add' }),
+      toolCall('c2', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Preview ready. Confirm?' } },
+    ]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const first = await runChatTurn(session, { text: 'ek dosa order karo' });
+    expect(first.pendingConfirmationId).toBe('conf-1');
+
+    const no = await runChatTurn(session, { text: 'nahi' });
+    expect(no.confirmed).toBe(false);
+    expect(no.placed).toBeUndefined();
+    expect(no.pendingConfirmationId).toBeNull();
+    expect(no.preview).toBeNull();
+    expect(no.llmCalls).toBe(0);
+    expect(no.text).toMatch(/no order/i);
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(0);
+    expect(session.traces.some((t) => t.name === 'place_order')).toBe(false);
+    expect(scripted.calls()).toBe(3);
+  });
+
+  it('tells the model to understand Hinglish and reply in Hinglish', () => {
+    expect(SYSTEM_PROMPT).toMatch(/Hinglish/);
+    expect(SYSTEM_PROMPT).toMatch(/reply in Hinglish/);
+    // Reply in the language of the latest message; a plain yes is English.
+    expect(SYSTEM_PROMPT).toMatch(/language of the user's latest message/);
+    expect(SYSTEM_PROMPT).toMatch(/"yes" is English, not Hinglish/);
+    expect(SYSTEM_PROMPT).toContain('haan kar do');
+    expect(SYSTEM_PROMPT).toContain('haan but do kar do');
+    expect(SYSTEM_PROMPT).toContain('nahi');
   });
 });
 

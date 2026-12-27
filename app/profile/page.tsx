@@ -12,6 +12,7 @@ type Profile = {
   diet: string;
   allergens: string[];
   budget: number | null;
+  address_text: string | null;
 };
 
 export default function ProfilePage() {
@@ -20,6 +21,7 @@ export default function ProfilePage() {
   const [diet, setDiet] = useState<string>(DIETS[0]);
   const [allergens, setAllergens] = useState<string[]>([]);
   const [budget, setBudget] = useState('');
+  const [address, setAddress] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
   const [error, setError] = useState('');
@@ -44,6 +46,7 @@ export default function ProfilePage() {
         setDiet(data.profile.diet);
         setAllergens(data.profile.allergens ?? []);
         setBudget(data.profile.budget != null ? String(data.profile.budget) : '');
+        setAddress(data.profile.address_text ?? '');
         setLat(String(data.profile.lat));
         setLng(String(data.profile.lng));
       }
@@ -66,6 +69,7 @@ export default function ProfilePage() {
         diet,
         allergens,
         budget: budget.trim() === '' ? null : Number(budget),
+        address: address.trim() || null,
       };
       if (lat.trim() !== '' && lng.trim() !== '') {
         body.lat = Number(lat);
@@ -110,6 +114,16 @@ export default function ProfilePage() {
               </option>
             ))}
           </select>
+
+          <label htmlFor="address">Delivery address (optional, blank uses the city)</label>
+          <input
+            id="address"
+            type="text"
+            maxLength={200}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="House, street, area"
+          />
 
           <label htmlFor="lat">Latitude (optional, blank uses city centre)</label>
           <input id="lat" type="number" step="any" value={lat} onChange={(e) => setLat(e.target.value)} />

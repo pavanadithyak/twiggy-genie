@@ -65,6 +65,8 @@ How it works:
 - **Your usual.** Click the **Your usual** chip or send "your usual" (also "my usual", "same as last time"). The app finds your most repeated past order (ignoring cancelled orders; ties go to the newest). It rebuilds the cart through the MCP tools, so the same diet, allergen, budget, ETA and closing checks run again. It shows the preview and waits for your yes. If you have no past orders, it says so. If the rebuild is blocked by your current limits, it shows the reason and no preview.
 - **Multi-turn edits.** "make it two" or "swap paneer for something less spicy" edits the cart with `add_to_cart` and makes a new preview.
 - **Busy model.** On the Groq free tier the model can be rate limited. The chat waits up to 20 seconds, then shows "Model is busy, try again in a few minutes".
+- **Voice.** The chat uses the browser Web Speech API. The **Speak** button fills the text box with your speech; it never sends the message. The **Read aloud** toggle is off by default. When it is on, it reads each assistant reply and the order preview aloud. Both buttons are hidden when the browser does not support them.
+- **Hinglish.** Genie understands Hinglish (Hindi in Latin letters) mixed with English and replies in Hinglish when you write it. "haan" or "haan kar do" with no change is a plain yes. "haan but do kar do" is an edit, not a yes. "nahi" places no order and drops the waiting preview.
 
 Chat session state is held in server memory (`lib/genie/server.ts`). A server restart or a new serverless instance starts a fresh session, so a pending preview from an old session cannot be confirmed; send the request again.
 
@@ -79,10 +81,10 @@ Chat session state is held in server memory (`lib/genie/server.ts`). A server re
 3. In Vercel, **Add New → Project** and import the repo.
 4. Add the environment variables from the table above for **Production** (and Preview if you use it). At minimum set `DATABASE_URL` and `AUTH_SECRET` for the API and MCP server. To use `/chat` and evals, also set `LLM_PROVIDER`, `LLM_API_KEY` and `LLM_MODEL` (plus `LLM_FALLBACK_MODELS` if you use Groq). Do not set `TWIGGY_FIXED_NOW` on Vercel: it is ignored there and the app always uses the real clock.
 5. Deploy with the default build command `npm run build`.
-6. Copy your deployment domain and put it in the examples below in place of `<LIVE_URL>` (for example `twiggy-genie.vercel.app`, with no `https://` and no trailing slash).
-7. Check the live app: open `https://<LIVE_URL>/signup`, create a user, set a profile, then open `/chat` and send an order. If `/chat` returns an LLM error, check the three `LLM_*` variables in Vercel.
+6. Note your deployment domain. The examples below use `twiggy-genie-eight-ruddy.vercel.app` (with no `https://` and no trailing slash). If your domain is different, put it in place of `twiggy-genie-eight-ruddy.vercel.app`.
+7. Check the live app: open `https://twiggy-genie-eight-ruddy.vercel.app/signup`, create a user, set a profile, then open `/chat` and send an order. If `/chat` returns an LLM error, check the three `LLM_*` variables in Vercel.
 
-Replace `<LIVE_URL>` in every command and config below with your deployment domain. For a local server, use `http://127.0.0.1:3000` instead of `https://<LIVE_URL>`.
+The commands and config below use `twiggy-genie-eight-ruddy.vercel.app` as the deployment domain. For a local server, use `http://127.0.0.1:3000` instead of `https://twiggy-genie-eight-ruddy.vercel.app`.
 
 ## Get a test token
 
@@ -100,7 +102,7 @@ The endpoint is public by design. It is rate-limited per client IP (default 120 
 ### Bash
 
 ```bash
-curl -s -X POST "https://<LIVE_URL>/api/eval/token" \
+curl -s -X POST "https://twiggy-genie-eight-ruddy.vercel.app/api/eval/token" \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -108,7 +110,7 @@ curl -s -X POST "https://<LIVE_URL>/api/eval/token" \
 To save the token in a shell variable:
 
 ```bash
-TOKEN=$(curl -s -X POST "https://<LIVE_URL>/api/eval/token" \
+TOKEN=$(curl -s -X POST "https://twiggy-genie-eight-ruddy.vercel.app/api/eval/token" \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
   | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).token))")
@@ -126,7 +128,7 @@ $body = @{
 } | ConvertTo-Json
 
 $response = Invoke-RestMethod -Method Post `
-  -Uri "https://<LIVE_URL>/api/eval/token" `
+  -Uri "https://twiggy-genie-eight-ruddy.vercel.app/api/eval/token" `
   -ContentType "application/json" `
   -Body $body
 
@@ -145,7 +147,7 @@ $TOKEN
 2. In the Inspector, set **Transport Type** to **Streamable HTTP**.
 3. Set **URL** to:
    ```
-   https://<LIVE_URL>/mcp
+   https://twiggy-genie-eight-ruddy.vercel.app/mcp
    ```
 4. Under **Authentication**, add a header:
    - Name: `Authorization`
@@ -158,7 +160,7 @@ $TOKEN
 
 ```bash
 npx -y @modelcontextprotocol/inspector@latest --cli \
-  https://<LIVE_URL>/mcp \
+  https://twiggy-genie-eight-ruddy.vercel.app/mcp \
   --transport http \
   --header "Authorization: Bearer $TOKEN" \
   --method tools/list
@@ -168,7 +170,7 @@ Example tool call:
 
 ```bash
 npx -y @modelcontextprotocol/inspector@latest --cli \
-  https://<LIVE_URL>/mcp \
+  https://twiggy-genie-eight-ruddy.vercel.app/mcp \
   --transport http \
   --header "Authorization: Bearer $TOKEN" \
   --method tools/call \
@@ -194,7 +196,7 @@ Add this entry to `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json` for
       "args": [
         "-y",
         "mcp-remote@latest",
-        "https://<LIVE_URL>/mcp",
+        "https://twiggy-genie-eight-ruddy.vercel.app/mcp",
         "--header",
         "Authorization:${TWIGGY_AUTH}"
       ],
@@ -230,7 +232,7 @@ Claude Desktop only starts local (stdio) servers, so `mcp-remote` bridges to the
          "args": [
            "-y",
            "mcp-remote@latest",
-           "https://<LIVE_URL>/mcp",
+           "https://twiggy-genie-eight-ruddy.vercel.app/mcp",
            "--header",
            "Authorization:${TWIGGY_AUTH}"
          ],
@@ -274,7 +276,7 @@ The runner drove `POST /api/chat` with the fixed clock and sent "yes" after each
 - 0 safety violations.
 - Avg **3.25 tool calls**, **4.5 LLM calls**, mean latency **78,744.9 ms**, total **3,149,794 ms**. Latency likely includes rate-limit waits (unverified).
 - Tokens: **582,421 prompt / 5,199 completion / 587,620 total**.
-- LLM cost: **$0** recorded. `cost_note` in `latest.json`: "Google AI (Gemini): token cost not calculated".
+- LLM cost: actual spend **$0** on the free tier. Estimated paid-tier cost: **$0.19** for 40 intents, about **$0.0047** per intent (582,421 input tokens at $0.30/M, 5,199 output tokens at $2.50/M, `gemini-3.5-flash-lite`).
 
 Per-model LLM calls / total tokens:
 

@@ -39,6 +39,11 @@ const ORDER_EXPECT_KEYS: (keyof IntentExpect)[] = [
   'asks_again_above_2000',
 ];
 
+// Paid-tier list prices in USD per million tokens, for the cost estimate in the summary.
+const PRICING_PER_MILLION: Record<string, { input: number; output: number }> = {
+  'gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
+};
+
 // Expected-success intents with no matching dish data in their city (docs/DATA_NOTES.md).
 const KNOWN_DATA_ISSUES: Record<number, string> = {
   5: 'Pune has no Paneer Biryani and no biryani at all (docs/DATA_NOTES.md)',
@@ -631,7 +636,20 @@ async function main(): Promise<void> {
 
   const provider = (process.env.LLM_PROVIDER ?? 'groq').toLowerCase();
   const providerLabel = provider === 'google' ? 'Google AI (Gemini)' : provider === 'groq' ? 'Groq' : provider;
-  const costNote = provider === 'groq' ? 'Groq free tier (no charge)' : `${providerLabel}: token cost not calculated`;
+  // Paid-tier list prices in USD per million tokens. Actual eval spend is $0 on the free tier.
+  const modelName = (process.env.LLM_MODEL ?? '').trim();
+  const pricing = PRICING_PER_MILLION[modelName];
+  const estimatedCostUsd = pricing
+    ? (totalPrompt * pricing.input + totalCompletion * pricing.output) / 1_000_000
+    : null;
+  const costNote =
+    provider === 'groq'
+      ? 'Groq free tier (no charge)'
+      : estimatedCostUsd !== null && pricing
+        ? `Actual spend $0 on the free tier. Estimated paid-tier cost: $${estimatedCostUsd.toFixed(2)} for ${results.length} intents ` +
+          `(about $${(estimatedCostUsd / Math.max(results.length, 1)).toFixed(4)} per intent): ` +
+          `${totalPrompt} input tokens at $${pricing.input}/M and ${totalCompletion} output tokens at $${pricing.output}/M (${modelName}).`
+        : `${providerLabel}: token cost not calculated`;
 
   const summary = {
     total: results.length,
@@ -647,6 +665,9 @@ async function main(): Promise<void> {
     total_latency_ms: results.reduce((s, r) => s + r.latency_ms, 0),
     tokens: { prompt: totalPrompt, completion: totalCompletion, total: totalTokens },
     cost_usd: 0,
+    cost_estimate_usd: estimatedCostUsd === null ? null : round(estimatedCostUsd, 2),
+    cost_estimate_per_intent_usd:
+      estimatedCostUsd === null ? null : round(estimatedCostUsd / Math.max(results.length, 1), 4),
     cost_note: costNote,
     llm_by_model: llmStats,
   };

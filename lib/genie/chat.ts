@@ -60,6 +60,41 @@ const YES_PHRASES = new Set([
   'do it',
   'ok yes',
   'okay yes',
+  // Hinglish plain yes (no change asked).
+  'haan',
+  'han',
+  'haan ji',
+  'ji haan',
+  'haan bhai',
+  'haan please',
+  'haan kar do',
+  'han kar do',
+  'ha kar do',
+  'haan karo',
+  'haan confirm',
+  'haan confirm karo',
+  'confirm kar do',
+  'order kar do',
+  'haan order karo',
+  'haan theek hai',
+  'theek hai',
+  'thik hai',
+]);
+
+// Clear no replies: nothing is ordered and the waiting preview is dropped.
+const NO_PHRASES = new Set([
+  'no',
+  'nope',
+  'nahi',
+  'nahin',
+  'na',
+  'nahi kar do',
+  'nahi karo',
+  'mat karo',
+  'cancel',
+  'cancel order',
+  'not now',
+  'not yet',
 ]);
 
 // Words that mean the message asks for a change, so it is not a plain yes.
@@ -76,11 +111,20 @@ function normalizeText(text: string): string {
 
 // True only for a clear, plain yes to the shown preview.
 // "yes but make it two" is an edit, not a yes.
+// "haan" and "haan kar do" are yes; "haan but do kar do" is an edit.
 export function isExplicitYes(text: string): boolean {
   const normalized = normalizeText(text);
   if (!normalized) return false;
   if (CHANGE_WORDS.test(normalized)) return false;
   return YES_PHRASES.has(normalized);
+}
+
+// True only for a clear no such as "nahi" or "no", with no change asked.
+export function isExplicitNo(text: string): boolean {
+  const normalized = normalizeText(text);
+  if (!normalized) return false;
+  if (CHANGE_WORDS.test(normalized)) return false;
+  return NO_PHRASES.has(normalized);
 }
 
 // Phrases that ask to rebuild the user's most repeated past order (G2).
@@ -117,7 +161,7 @@ function zeroUsage(): LlmUsage {
   return { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 }
 
-function currentPreview(session: AgentSession): Record<string, unknown> | null {
+export function currentPreview(session: AgentSession): Record<string, unknown> | null {
   if (!session.pendingConfirmationId) return null;
   for (let i = session.traces.length - 1; i >= 0; i--) {
     const trace = session.traces[i];
@@ -197,6 +241,23 @@ export async function runChatTurn(
   }
 
   if (!text) throw new Error('Message text is required.');
+
+  // "nahi" / "no" while a preview is waiting: place nothing and drop the preview.
+  if (session.pendingConfirmationId && isExplicitNo(text)) {
+    session.pendingConfirmationId = null;
+    session.messages.push({ role: 'user', content: text });
+    const reply = 'Okay, no order was placed.';
+    session.messages.push({ role: 'assistant', content: reply });
+    return {
+      text: reply,
+      confirmed: false,
+      pendingConfirmationId: null,
+      preview: null,
+      llmCalls: 0,
+      usage: zeroUsage(),
+      modelsUsed: [],
+    };
+  }
 
   // "Your usual": app code finds the most repeated past order, rebuilds the cart
   // through the MCP tools (same policy checks), shows a preview and waits for a yes.

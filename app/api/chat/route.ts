@@ -1,8 +1,15 @@
-import { authenticateRequest, bearerToken, errorJson, parseJson, zodMessage } from '@/lib/api';
+import { authenticateRequest, bearerToken, errorJson, json, parseJson, zodMessage } from '@/lib/api';
+import { currentTime } from '@/lib/clock';
 import { chatSchema } from '@/lib/schemas';
 import { RateLimitError, toolStructured, type McpToolResult } from '@/lib/agent';
-import { runChatTurn, type ChatEvent } from '@/lib/genie/chat';
+import { currentPreview, runChatTurn, type ChatEvent } from '@/lib/genie/chat';
 import { connectMcp, getGenieRecord, newSessionId, type GenieRecord } from '@/lib/genie/server';
+import {
+  isPendingConfirmationValid,
+  loadChatSession,
+  previewForClient,
+  saveChatSession,
+} from '@/lib/genie/persistence';
 import { getUsualOrder } from '@/lib/services/commerce';
 
 export const runtime = 'nodejs';
@@ -12,6 +19,41 @@ function originOf(req: Request): string {
   const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '');
   const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? url.host;
   return `${proto}://${host}`;
+}
+
+// Returns the saved chat for this user and session, plus a still-valid preview.
+// A used, expired or stale preview is not returned.
+export async function GET(req: Request) {
+  const auth = await authenticateRequest(req);
+  if (!auth.ok) return auth.response;
+  const raw = new URL(req.url).searchParams.get('session_id') ?? '';
+  const sessionId = raw.trim();
+  if (!sessionId || sessionId.length > 100) {
+    return json({ ok: true, session_id: null, messages: [], preview: null });
+  }
+  const stored = await loadChatSession(auth.userId, sessionId);
+  if (!stored) {
+    return json({ ok: true, session_id: sessionId, messages: [], preview: null });
+  }
+  const messages = stored.messages
+    .filter(
+      (m) =>
+        (m.role === 'user' || m.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.trim().length > 0 &&
+        !m.content.startsWith('NUDGE: '),
+    )
+    .map((m) => ({ role: m.role as 'user' | 'assistant', text: m.content as string }));
+  const previewValid =
+    stored.pendingConfirmationId != null &&
+    stored.preview != null &&
+    (await isPendingConfirmationValid(auth.userId, stored.pendingConfirmationId, currentTime()));
+  return json({
+    ok: true,
+    session_id: sessionId,
+    messages,
+    preview: previewValid ? previewForClient(stored.preview) : null,
+  });
 }
 
 // Streams NDJSON events: session, trace (live), message, preview, cart, order, done, error.
@@ -53,6 +95,17 @@ export async function POST(req: Request) {
       };
       rec.sink = emit;
       emit({ type: 'session', session_id: sessionId });
+      const persist = async () => {
+        try {
+          await saveChatSession(auth.userId, sessionId, {
+            messages: rec.session.messages,
+            pendingConfirmationId: rec.session.pendingConfirmationId,
+            preview: currentPreview(rec.session),
+          });
+        } catch (err) {
+          console.error('Chat session save failed:', err instanceof Error ? err.message : err);
+        }
+      };
       try {
         const outcome = await runChatTurn(
           rec.session,
@@ -80,6 +133,8 @@ export async function POST(req: Request) {
               : outcome.placed.error ?? null;
           emit({ type: 'order', ok: outcome.placed.ok, order, message });
         }
+        // Save before done, so the next request (or a new server instance) sees this turn.
+        await persist();
         emit({ type: 'message', text: outcome.text });
 
         // Live cart from the same view_cart MCP tool. Best effort only.
@@ -107,6 +162,7 @@ export async function POST(req: Request) {
           llm_by_model: rec.llm.getStats() as unknown as Record<string, unknown>,
         });
       } catch (err) {
+        await persist();
         if (err instanceof RateLimitError) {
           emit({
             type: 'error',

@@ -189,6 +189,7 @@ describe('compactToolResult', () => {
       expires_at: '2026-01-01T14:40:00Z',
       total: 200,
       eta_min: 20,
+      address: '12 MG Road, Indiranagar',
       restaurant: { id: 'R001', name: 'T', cuisine: 'x', rating: 4 },
       items: [],
       active_limits: { diet: 'veg', allergens: [] },
@@ -200,6 +201,8 @@ describe('compactToolResult', () => {
     expect(JSON.stringify(preview)).not.toContain('conf-secret');
     expect(JSON.stringify(preview)).not.toContain('expires_at');
     expect((preview as Record<string, unknown>).total).toBe(200);
+    expect((preview as Record<string, unknown>).address).toBe('12 MG Road, Indiranagar');
+    expect(JSON.stringify(preview)).not.toContain('confirmation_id');
   });
 });
 

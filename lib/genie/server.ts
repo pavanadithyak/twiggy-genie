@@ -8,6 +8,8 @@ import {
   type McpToolResult,
 } from '../agent';
 import type { ChatEvent } from './chat';
+import { currentTime } from '../clock';
+import { isPendingConfirmationValid, loadChatSession } from './persistence';
 
 export type GenieRecord = {
   userId: string;
@@ -106,6 +108,29 @@ export async function getGenieRecord(userId: string, sessionId: string): Promise
       record.sink?.({ type: 'trace', trace });
     },
   });
+
+  // Restore saved history and pending confirmation for this user and session,
+  // so a fresh server instance keeps the chat and a waiting preview.
+  const stored = await loadChatSession(userId, sessionId);
+  if (stored) {
+    session.messages.push(...stored.messages);
+    // Restore the waiting preview only when its confirmation is still valid.
+    if (
+      stored.pendingConfirmationId &&
+      stored.preview &&
+      (await isPendingConfirmationValid(userId, stored.pendingConfirmationId, currentTime()))
+    ) {
+      session.pendingConfirmationId = stored.pendingConfirmationId;
+      session.traces.push({
+        name: 'preview_order',
+        arguments: {},
+        ok: true,
+        source: 'app',
+        durationMs: 0,
+        result: stored.preview,
+      });
+    }
+  }
 
   record = {
     userId,
