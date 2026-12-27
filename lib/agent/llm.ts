@@ -1,4 +1,4 @@
-import type { AssistantMessage, ChatMessage, LlmResponse, LlmTool, LlmUsage } from './types';
+import type { AssistantMessage, ChatMessage, LlmResponse, LlmTool, LlmUsage, ToolCall } from './types';
 
 export class LlmError extends Error {
   status?: number;
@@ -57,6 +57,11 @@ function defaultSleep(ms: number): Promise<void> {
 }
 
 const DEFAULT_GROQ_FALLBACKS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+const GOOGLE_OPENAI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+
+export type LlmChatOptions = {
+  maxWaitMs?: number;
+};
 
 export type LlmClientOptions = {
   provider?: string;
@@ -89,7 +94,14 @@ function toWireMessages(messages: ChatMessage[]): Record<string, unknown>[] {
     }
     const out: Record<string, unknown> = { role: 'assistant' };
     if (m.content != null && m.content !== '') out.content = m.content;
-    if (m.tool_calls && m.tool_calls.length > 0) out.tool_calls = m.tool_calls;
+    if (m.tool_calls && m.tool_calls.length > 0) {
+      // Preserve extra_content (e.g. Gemini thought_signature) unchanged.
+      out.tool_calls = m.tool_calls.map((tc) => {
+        const outTc: Record<string, unknown> = { id: tc.id, type: tc.type, function: tc.function };
+        if (tc.extra_content) outTc.extra_content = tc.extra_content;
+        return outTc;
+      });
+    }
     if (m.reasoning) out.reasoning = m.reasoning;
     return out;
   });
@@ -116,7 +128,12 @@ export class LlmClient {
     this.apiKey = apiKey;
 
     const provider = (opts.provider ?? process.env.LLM_PROVIDER ?? 'groq').toLowerCase();
-    const defaultBase = provider === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://api.openai.com/v1';
+    const defaultBase =
+      provider === 'groq'
+        ? 'https://api.groq.com/openai/v1'
+        : provider === 'google'
+          ? GOOGLE_OPENAI_BASE_URL
+          : 'https://api.openai.com/v1';
     this.baseUrl = (opts.baseUrl ?? process.env.LLM_BASE_URL ?? defaultBase).replace(/\/+$/, '');
 
     const primary = opts.model ?? process.env.LLM_MODEL ?? '';
@@ -126,11 +143,22 @@ export class LlmClient {
       .map((s) => s.trim())
       .filter(Boolean);
     const configuredFallbacks = opts.fallbackModels ?? envFallbacks;
-    const fallbacks = configuredFallbacks.length > 0 ? configuredFallbacks : provider === 'groq' ? DEFAULT_GROQ_FALLBACKS : [];
+    // Google uses LLM_MODEL only: no fallback rotation.
+    // Groq free tier rotates across models when one is rate limited.
+    const fallbacks =
+      provider === 'google'
+        ? []
+        : configuredFallbacks.length > 0
+          ? configuredFallbacks
+          : provider === 'groq'
+            ? DEFAULT_GROQ_FALLBACKS
+            : [];
     this.models = [...new Set([primary, ...fallbacks])];
 
-    const envInterval = Number(process.env.LLM_MIN_INTERVAL_MS ?? '18000');
-    this.minIntervalMs = Math.max(0, opts.minIntervalMs ?? (Number.isFinite(envInterval) ? envInterval : 18000));
+    const defaultInterval = provider === 'groq' ? 18000 : 0;
+    const envIntervalRaw = process.env.LLM_MIN_INTERVAL_MS?.trim();
+    const envInterval = envIntervalRaw ? Number(envIntervalRaw) : defaultInterval;
+    this.minIntervalMs = Math.max(0, opts.minIntervalMs ?? (Number.isFinite(envInterval) ? envInterval : defaultInterval));
     this.maxWaitMs = opts.maxWaitMs ?? 20 * 60 * 1000;
     this.maxAttempts = opts.maxAttempts ?? 300;
     this.fetchImpl = opts.fetchImpl ?? fetch;
@@ -175,7 +203,9 @@ export class LlmClient {
     return Math.max(300, Math.min(ms, 24 * 60 * 60 * 1000));
   }
 
-  async chat(messages: ChatMessage[], tools: LlmTool[]): Promise<LlmResponse> {
+  async chat(messages: ChatMessage[], tools: LlmTool[], opts: LlmChatOptions = {}): Promise<LlmResponse> {
+    const maxWaitMs = Math.min(opts.maxWaitMs ?? this.maxWaitMs, this.maxWaitMs);
+    let waitedMs = 0;
     let attempts = 0;
     let lastError: Error | null = null;
     let rateLimitEvents = 0;
@@ -191,7 +221,7 @@ export class LlmClient {
           }),
         );
         const wait = Math.max(0, nextAt - now) + 300;
-        if (wait > this.maxWaitMs) {
+        if (wait > maxWaitMs - waitedMs) {
           throw new RateLimitError(`All models are rate limited. Next reset in ${Math.ceil(wait / 1000)}s.`, wait);
         }
         rateLimitEvents++;
@@ -200,12 +230,19 @@ export class LlmClient {
         }
         this.log(`[llm] all models throttled; waiting ${(wait / 1000).toFixed(1)}s`);
         await this.sleep(wait);
+        waitedMs += wait;
         continue;
       }
 
       const state = this.states.get(model)!;
       const wait = state.nextAllowedAt - Date.now();
-      if (wait > 0) await this.sleep(wait);
+      if (wait > 0) {
+        if (wait > maxWaitMs - waitedMs) {
+          throw new RateLimitError(`Model is rate limited. Next reset in ${Math.ceil(wait / 1000)}s.`, wait);
+        }
+        await this.sleep(wait);
+        waitedMs += wait;
+      }
       state.nextAllowedAt = Date.now() + this.minIntervalMs;
       attempts++;
 
@@ -280,11 +317,16 @@ export class LlmClient {
               const fn = (tc.function ?? {}) as Record<string, unknown>;
               const args =
                 typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments ?? {});
-              return {
+              const call: ToolCall = {
                 id: String(tc.id ?? ''),
                 type: 'function' as const,
                 function: { name: String(fn.name ?? ''), arguments: args },
               };
+              // Preserve Gemini thought_signature (extra_content) unchanged.
+              if (tc.extra_content && typeof tc.extra_content === 'object') {
+                call.extra_content = tc.extra_content as Record<string, unknown>;
+              }
+              return call;
             })
           : undefined;
         const message: AssistantMessage = {

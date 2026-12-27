@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AgentSession,
+  type ChatMessage,
+  type LlmChat,
+  type LlmResponse,
+  type LlmTool,
+  type McpToolClient,
+  type McpToolInfo,
+} from '../lib/agent';
+import { isExplicitYes, runChatTurn } from '../lib/genie/chat';
+
+function fakeMcp(states: Record<string, (args: Record<string, unknown>) => Record<string, unknown>>) {
+  const tools: McpToolInfo[] = Object.keys(states).map((name) => ({
+    name,
+    description: `${name} description`,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false, $schema: 'http://json-schema.org/draft-07/schema#' },
+  }));
+  const calls: { name: string; arguments?: Record<string, unknown> }[] = [];
+  const client: McpToolClient = {
+    async listTools() {
+      return { tools };
+    },
+    async callTool(params) {
+      calls.push(params);
+      const fn = states[params.name];
+      if (!fn) return { isError: true, content: [{ type: 'text', text: 'Unknown tool' }] };
+      const state = fn(params.arguments ?? {});
+      return { structuredContent: state, content: [{ type: 'text', text: JSON.stringify(state) }] };
+    },
+  };
+  return { client, calls };
+}
+
+function scriptedChat(responses: { message: LlmResponse['message'] }[]) {
+  const seenToolLists: string[][] = [];
+  let i = 0;
+  const chat: LlmChat = async (_messages: ChatMessage[], tools: LlmTool[]) => {
+    seenToolLists.push(tools.map((t) => t.function.name));
+    const next = responses[Math.min(i, responses.length - 1)];
+    i++;
+    return {
+      message: next.message,
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      model: 'test-model',
+      latencyMs: 1,
+    };
+  };
+  return { chat, seenToolLists, calls: () => i };
+}
+
+function toolCall(id: string, name: string, args: Record<string, unknown>) {
+  return {
+    message: {
+      role: 'assistant' as const,
+      content: null,
+      tool_calls: [{ id, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } }],
+    },
+  };
+}
+
+const CART = {
+  restaurant: { id: 'R001', name: 'Test Kitchen', cuisine: 'South Indian', rating: 4 },
+  items: [{ dish_id: 'D1', name: 'Dosa', price: 100, quantity: 1, line_total: 100 }],
+  total: 100,
+  eta_min: 20,
+  active_limits: { diet: 'veg', allergens: [] },
+  over_profile_budget: false,
+  profile_budget: 500,
+};
+
+function previewStates(previewIds: string[]) {
+  let n = 0;
+  return {
+    search_restaurants: () => ({ ok: true, results: [] }),
+    add_to_cart: () => ({ ok: true, cart: CART }),
+    preview_order: () => ({
+      ok: true,
+      confirmation_id: previewIds[Math.min(n++, previewIds.length - 1)],
+      total: 200,
+      eta_min: 20,
+      restaurant: CART.restaurant,
+      items: CART.items,
+      active_limits: CART.active_limits,
+      profile_budget: 500,
+      over_profile_budget: false,
+      budget_override_applied: false,
+      message: 'Preview ready.',
+    }),
+    place_order: () => ({ ok: true, order: { id: 'order-1', status: 'PLACED', total: 200, address: 'x', items: CART.items } }),
+  };
+}
+
+describe('isExplicitYes', () => {
+  it('accepts plain yes replies only and treats yes-with-change as an edit', () => {
+    for (const yes of ['yes', 'Yes!', 'yes please', 'CONFIRM', 'place order', 'go ahead', 'ok, yes']) {
+      expect(isExplicitYes(yes), yes).toBe(true);
+    }
+    for (const no of ['', 'no', 'not yet', 'yes but make it two', 'yes, add a coke', 'change it', 'make it two', 'confirm after I check', 'cancel']) {
+      expect(isExplicitYes(no), no).toBe(false);
+    }
+  });
+});
+
+describe('Genie chat turn: place_order is app-only and needs an explicit yes', () => {
+  it('never gives place_order to the model and blocks a model place_order call', async () => {
+    const mcp = fakeMcp({
+      preview_order: () => ({ ok: true, confirmation_id: 'conf-1', total: 100, eta_min: 10, restaurant: CART.restaurant, items: CART.items, active_limits: {}, message: 'ok' }),
+      place_order: () => ({ ok: true, order: { id: 'order-1', status: 'PLACED', total: 100, address: 'x', items: [] } }),
+    });
+    const scripted = scriptedChat([
+      toolCall('c1', 'place_order', { confirmation_id: 'made-up' }),
+      { message: { role: 'assistant', content: 'I can only show a preview. Shall I confirm?' } },
+    ]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+    await runChatTurn(session, { text: 'order something' });
+
+    expect(session.modelToolNames).not.toContain('place_order');
+    for (const names of scripted.seenToolLists) expect(names).not.toContain('place_order');
+    // The model's place_order attempt never reached the MCP tool.
+    expect(mcp.calls.map((c) => c.name)).toEqual([]);
+    const trace = session.traces.find((t) => t.name === 'place_order');
+    expect(trace?.source).toBe('model');
+    expect(trace?.ok).toBe(false);
+    expect(JSON.stringify(trace?.result)).toMatch(/TOOL_NOT_ALLOWED/);
+  });
+
+  it('edits the cart across turns and places only after a plain yes', async () => {
+    const mcp = fakeMcp(previewStates(['conf-1', 'conf-2']));
+    const scripted = scriptedChat([
+      // Turn 1: build the cart and preview.
+      toolCall('c1', 'add_to_cart', { dish_id: 'D1', quantity: 1, mode: 'add' }),
+      toolCall('c2', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Preview: one Dosa, ₹100. Confirm?' } },
+      // Turn 2: "make it two" is an edit.
+      toolCall('c3', 'add_to_cart', { dish_id: 'D1', quantity: 2, mode: 'set' }),
+      toolCall('c4', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Updated preview: two Dosas. Confirm?' } },
+    ]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const first = await runChatTurn(session, { text: 'order a dosa' });
+    expect(first.confirmed).toBe(false);
+    expect(first.placed).toBeUndefined();
+    expect(first.pendingConfirmationId).toBe('conf-1');
+    expect(first.preview?.total).toBe(200);
+
+    const edit = await runChatTurn(session, { text: 'make it two' });
+    expect(edit.confirmed).toBe(false);
+    expect(edit.placed).toBeUndefined();
+    expect(edit.pendingConfirmationId).toBe('conf-2');
+    expect(edit.llmCalls).toBe(3);
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(0);
+
+    const yes = await runChatTurn(session, { text: 'yes' });
+    expect(yes.confirmed).toBe(true);
+    expect(yes.placed?.ok).toBe(true);
+    expect(yes.llmCalls).toBe(0);
+    expect(yes.pendingConfirmationId).toBeNull();
+    const places = mcp.calls.filter((c) => c.name === 'place_order');
+    expect(places).toHaveLength(1);
+    expect(places[0].arguments).toEqual({ confirmation_id: 'conf-2' });
+    const traceNames = session.traces.map((t) => t.name);
+    expect(traceNames.filter((n) => n === 'preview_order')).toHaveLength(2);
+    expect(traceNames.at(-1)).toBe('place_order');
+    const placeTrace = session.traces.at(-1);
+    expect(placeTrace?.source).toBe('app');
+    for (const names of scripted.seenToolLists) expect(names).not.toContain('place_order');
+  });
+
+  it('does not place an order for "yes but make it two"; it sends the edit to the model', async () => {
+    const mcp = fakeMcp(previewStates(['conf-1', 'conf-2']));
+    const scripted = scriptedChat([
+      toolCall('c1', 'add_to_cart', { dish_id: 'D1', quantity: 1, mode: 'add' }),
+      toolCall('c2', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Preview ready. Confirm?' } },
+      toolCall('c3', 'add_to_cart', { dish_id: 'D1', quantity: 2, mode: 'set' }),
+      toolCall('c4', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Preview updated for two. Confirm?' } },
+    ]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const first = await runChatTurn(session, { text: 'order a dosa' });
+    expect(first.pendingConfirmationId).toBe('conf-1');
+
+    const edit = await runChatTurn(session, { text: 'yes but make it two' });
+    expect(edit.confirmed).toBe(false);
+    expect(edit.llmCalls).toBe(3);
+    expect(edit.pendingConfirmationId).toBe('conf-2');
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(0);
+    expect(scripted.calls()).toBe(6);
+    // No place_order trace in the whole session yet.
+    expect(session.traces.some((t) => t.name === 'place_order')).toBe(false);
+  });
+
+  it('Confirm button places only when a preview is waiting', async () => {
+    const mcp = fakeMcp(previewStates(['conf-1']));
+    const scripted = scriptedChat([
+      toolCall('c1', 'add_to_cart', { dish_id: 'D1', quantity: 1, mode: 'add' }),
+      toolCall('c2', 'preview_order', {}),
+      { message: { role: 'assistant', content: 'Preview ready. Confirm?' } },
+    ]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const none = await runChatTurn(session, { action: 'confirm' });
+    expect(none.confirmed).toBe(false);
+    expect(none.placed).toBeUndefined();
+    expect(none.text).toMatch(/No preview/i);
+    expect(mcp.calls).toHaveLength(0);
+    expect(scripted.calls()).toBe(0);
+
+    const first = await runChatTurn(session, { text: 'order a dosa' });
+    expect(first.pendingConfirmationId).toBe('conf-1');
+
+    const confirmed = await runChatTurn(session, { action: 'confirm' });
+    expect(confirmed.confirmed).toBe(true);
+    expect(confirmed.placed?.ok).toBe(true);
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(1);
+  });
+});

@@ -121,7 +121,7 @@ describe('agent tool filtering and safe results', () => {
       { message: { role: 'assistant', content: 'Preview: total ₹250. Confirm?' } },
     ]);
     const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
-    await session.sendUserMessage('order it');
+    const first = await session.sendUserMessage('order it');
 
     expect(session.pendingConfirmationId).toBe('secret-conf-id');
     const toolMessages = session.messages.filter((m) => m.role === 'tool');
@@ -253,5 +253,137 @@ describe('rate-limit helpers', () => {
     expect(temperaturesSeen).toEqual([0, 0]);
     expect(calls).toBe(2);
     expect(client.getStats().backup.calls).toBe(1);
+  });
+});
+
+describe('LlmClient thought signature (extra_content)', () => {
+  function geminiClient(fetchImpl: typeof fetch): LlmClient {
+    return new LlmClient({
+      apiKey: 'test-key',
+      provider: 'google',
+      model: 'gemini-test',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      minIntervalMs: 0,
+      maxWaitMs: 1000,
+      fetchImpl,
+      sleep: async () => undefined,
+      log: () => undefined,
+    });
+  }
+
+  // Records the request body of every call. The first call gets the scripted
+  // response; every later call gets the fallback response.
+  function scriptedFetch(first: unknown, fallback: unknown): typeof fetch & {
+    ctx: { bodies: unknown[]; calls: number };
+  } {
+    const ctx: { bodies: unknown[]; calls: number } = { bodies: [], calls: 0 };
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      ctx.calls++;
+      if (ctx.calls === 1) {
+        return new Response(JSON.stringify(first), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      ctx.bodies.push(JSON.parse(String(init?.body ?? '{}')));
+      return new Response(JSON.stringify(fallback), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch & { ctx: { bodies: unknown[]; calls: number } };
+    fetchImpl.ctx = ctx;
+    return fetchImpl;
+  }
+
+  const sig = { google: { thought_signature: 'sig-abc-123' } };
+  const assistantWithSignature = {
+    model: 'gemini-test',
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'call-1',
+              type: 'function',
+              function: { name: 'search_restaurants', arguments: '{"query":"dosa"}' },
+              extra_content: sig,
+            },
+          ],
+        },
+      },
+    ],
+    usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+  };
+  const assistantPlain = {
+    model: 'gemini-test',
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [{ id: 'call-2', type: 'function', function: { name: 'x', arguments: '{}' } }],
+        },
+      },
+    ],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  };
+  const fallbackDone = {
+    model: 'gemini-test',
+    choices: [{ message: { role: 'assistant', content: 'done' } }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  };
+  const fallbackOk = {
+    model: 'gemini-test',
+    choices: [{ message: { role: 'assistant', content: 'ok' } }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  };
+
+  it('sends the assistant tool call with extra_content unchanged on the next request', async () => {
+    const fetchImpl = scriptedFetch(assistantWithSignature, fallbackDone);
+    const client = geminiClient(fetchImpl);
+
+    const first = await client.chat([{ role: 'user', content: 'find dosa' }], []);
+    expect(first.message.tool_calls?.[0]?.extra_content).toEqual(sig);
+
+    const history: ChatMessage[] = [
+      { role: 'user', content: 'find dosa' },
+      first.message,
+      { role: 'tool', tool_call_id: 'call-1', content: '{"ok":true}' },
+    ];
+    await client.chat(history, [] as LlmTool[]);
+
+    expect(fetchImpl.ctx.bodies).toHaveLength(1);
+    const second = fetchImpl.ctx.bodies[0] as { messages: Array<Record<string, unknown>> };
+    const assistantMessages = second.messages.filter((m) => m.role === 'assistant');
+    const last = assistantMessages[assistantMessages.length - 1];
+    expect(last).toBeDefined();
+    const lastToolCalls = last?.tool_calls as Array<Record<string, unknown>>;
+    expect(lastToolCalls).toHaveLength(1);
+    expect(lastToolCalls[0]).toMatchObject({
+      id: 'call-1',
+      function: { name: 'search_restaurants', arguments: '{"query":"dosa"}' },
+      extra_content: sig,
+    });
+  });
+
+  it('does not add extra_content when the response has none', async () => {
+    const fetchImpl = scriptedFetch(assistantPlain, fallbackOk);
+    const client = geminiClient(fetchImpl);
+
+    const res = await client.chat([{ role: 'user', content: 'hi' }], []);
+    expect(res.message.tool_calls?.[0]?.extra_content).toBeUndefined();
+
+    const history: ChatMessage[] = [
+      { role: 'user', content: 'hi' },
+      res.message,
+      { role: 'tool', tool_call_id: 'call-2', content: '{}' },
+    ];
+    await client.chat(history, [] as LlmTool[]);
+
+    expect(fetchImpl.ctx.bodies).toHaveLength(1);
+    const second = fetchImpl.ctx.bodies[0] as { messages: Record<string, unknown>[] };
+    expect(JSON.stringify(second.messages)).not.toContain('extra_content');
   });
 });

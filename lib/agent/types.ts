@@ -2,6 +2,9 @@ export type ToolCall = {
   id: string;
   type: 'function';
   function: { name: string; arguments: string };
+  // Gemini (via OpenAI-compatible endpoint) attaches a thought_signature here.
+  // It must be preserved and sent back unchanged, or Gemini returns 400.
+  extra_content?: Record<string, unknown>;
 };
 
 export type SystemMessage = { role: 'system'; content: string };
@@ -11,6 +14,10 @@ export type AssistantMessage = {
   content: string | null;
   tool_calls?: ToolCall[];
   reasoning?: string;
+  // Extra provider metadata attached to this assistant message (for example
+  // Gemini thought_signature on tool calls). Not sent to the model; only
+  // carried through the client for round-trip preservation.
+  extra_content?: Record<string, unknown>;
 };
 export type ToolMessage = { role: 'tool'; tool_call_id: string; name?: string; content: string };
 

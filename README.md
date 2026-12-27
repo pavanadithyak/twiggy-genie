@@ -19,11 +19,11 @@ Copy `.env.example` to `.env` for local work, and set the same names in Vercel.
 | `TWIGGY_FIXED_NOW` | No | ISO time that freezes the local server clock. Evals and demos use `2026-01-01T14:30:00Z` (20:00 Asia/Kolkata). Order status also uses this clock, so tracking stays at the derived status while it is set. **Ignored on Vercel** (`VERCEL` env is set there), which always uses the real clock. |
 | `EVAL_TOKEN_RATE_LIMIT` | No | Max `POST /api/eval/token` requests per client IP per window. Default `120`. |
 | `EVAL_TOKEN_RATE_WINDOW_SECONDS` | No | Rate-limit window in seconds. Default `60`. |
-| `LLM_PROVIDER` | Yes for evals/chat | LLM provider. Currently `groq` (OpenAI-compatible API). |
+| `LLM_PROVIDER` | Yes for evals/chat | LLM provider: `groq` (default) or `google`. `google` uses Gemini's OpenAI-compatible endpoint at `https://generativelanguage.googleapis.com/v1beta/openai/`. |
 | `LLM_API_KEY` | Yes for evals/chat | LLM API key. Never commit it. |
-| `LLM_MODEL` | Yes for evals/chat | Tool-calling model. Free Groq tier model used here: `openai/gpt-oss-20b`. |
-| `LLM_FALLBACK_MODELS` | No | Comma-separated models to rotate to when a free-tier model hits its rate limit. For Groq: `openai/gpt-oss-120b,qwen/qwen3.8-27b`. |
-| `LLM_MIN_INTERVAL_MS` | No | Minimum milliseconds between calls per model. Default `18000` to stay near the free-tier token limit. |
+| `LLM_MODEL` | Yes for evals/chat | Tool-calling model. For Groq use `openai/gpt-oss-20b`. For Google use the Gemini model name, for example `gemini-2.5-flash`. |
+| `LLM_FALLBACK_MODELS` | No | Groq only: comma-separated models to rotate to when a free-tier model hits its rate limit. For Groq: `openai/gpt-oss-120b,qwen/qwen3.8-27b`. Google uses `LLM_MODEL` only. |
+| `LLM_MIN_INTERVAL_MS` | No | Minimum milliseconds between calls per model. Default `18000` for Groq to stay near the free-tier token limit, `0` for other providers. |
 
 Never commit `.env`. Only `.env.example` is tracked.
 

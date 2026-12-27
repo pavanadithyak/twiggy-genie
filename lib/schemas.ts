@@ -100,3 +100,16 @@ export type PlaceInput = z.infer<typeof placeSchema>;
 export const orderIdSchema = z.object({
   order_id: z.string().trim().min(1).max(100),
 });
+
+export const chatSchema = z
+  .object({
+    session_id: z.string().trim().min(1).max(100).optional(),
+    text: z.string().trim().min(1).max(2000).optional(),
+    action: z.enum(['confirm']).optional(),
+  })
+  .refine((v) => v.action === 'confirm' || (v.text != null && v.text.length > 0), {
+    message: 'text or action is required',
+    path: ['text'],
+  });
+
+export type ChatRequest = z.infer<typeof chatSchema>;

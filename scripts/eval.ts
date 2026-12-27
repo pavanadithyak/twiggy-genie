@@ -1,20 +1,12 @@
 import 'dotenv/config';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import {
-  AgentSession,
-  LlmClient,
-  RateLimitError,
-  toolStructured,
-  type LlmChat,
-  type McpToolClient,
-  type McpToolResult,
-  type ToolTrace,
-} from '../lib/agent';
+import type { LlmUsage, ToolTrace } from '../lib/agent';
 import { closePool, getPool } from '../lib/db';
+import type { ChatEvent } from '../lib/genie/chat';
 import { dietAllows } from '../lib/policy';
 import { hashToken } from '../lib/services/auth';
 
@@ -149,19 +141,105 @@ function mean(values: number[]): number {
   return values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-function makeMcpAdapter(client: Client): McpToolClient {
-  return {
-    async listTools() {
-      const res = await client.listTools();
-      return { tools: res.tools as unknown as McpToolClient['listTools'] extends () => Promise<infer R> ? R extends { tools: infer T } ? T : never : never };
-    },
-    async callTool(params) {
-      return (await client.callTool({ name: params.name, arguments: params.arguments ?? {} })) as unknown as McpToolResult;
-    },
-  };
+type LoadedProfile = { city: string; diet: string; allergens: string[]; budget: number | null };
+
+type JudgeSession = {
+  traces: ToolTrace[];
+  modelToolNames: string[];
+  messages: { role: string; content?: string | null }[];
+};
+
+class ChatRateLimitError extends Error {
+  retryAfterMs: number;
+  constructor(message: string, retryAfterMs: number) {
+    super(message);
+    this.name = 'ChatRateLimitError';
+    this.retryAfterMs = retryAfterMs;
+  }
 }
 
-type LoadedProfile = { city: string; diet: string; allergens: string[]; budget: number | null };
+type ChatTurnResult = {
+  sessionId: string;
+  text: string;
+  traces: ToolTrace[];
+  events: ChatEvent[];
+  pending: boolean;
+  preview: Record<string, unknown> | null;
+  llm_calls: number;
+  usage: LlmUsage;
+  models_used: string[];
+  model_tools: string[];
+  llm_by_model: Record<string, unknown>;
+};
+
+// One Genie chat turn through POST /api/chat, reading the NDJSON event stream.
+async function postChat(
+  baseUrl: string,
+  token: string,
+  body: Record<string, unknown>,
+): Promise<ChatTurnResult> {
+  const res = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) {
+    const data = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(`Chat endpoint returned ${res.status}${data.message ? `: ${data.message}` : ''}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const events: ChatEvent[] = [];
+  let buffer = '';
+  const consume = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    events.push(JSON.parse(trimmed) as ChatEvent);
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx = buffer.indexOf('\n');
+    while (idx >= 0) {
+      consume(buffer.slice(0, idx));
+      buffer = buffer.slice(idx + 1);
+      idx = buffer.indexOf('\n');
+    }
+  }
+  consume(buffer);
+
+  const error = events.find((e): e is Extract<ChatEvent, { type: 'error' }> => e.type === 'error');
+  if (error) {
+    if (error.code === 'RATE_LIMITED') {
+      throw new ChatRateLimitError(error.message, error.retry_after_ms ?? 60000);
+    }
+    throw new Error(error.message);
+  }
+  const session = events.find((e): e is Extract<ChatEvent, { type: 'session' }> => e.type === 'session');
+  const doneEv = [...events]
+    .reverse()
+    .find((e): e is Extract<ChatEvent, { type: 'done' }> => e.type === 'done');
+  const traces = events
+    .filter((e): e is Extract<ChatEvent, { type: 'trace' }> => e.type === 'trace')
+    .map((e) => e.trace);
+  const texts = events
+    .filter((e): e is Extract<ChatEvent, { type: 'message' }> => e.type === 'message')
+    .map((e) => e.text);
+  return {
+    sessionId: session?.session_id ?? '',
+    text: texts.join('\n'),
+    traces,
+    events,
+    pending: doneEv?.pending ?? false,
+    preview: doneEv?.preview ?? null,
+    llm_calls: doneEv?.llm_calls ?? 0,
+    usage: doneEv?.usage ?? { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+    models_used: doneEv?.models_used ?? [],
+    model_tools: doneEv?.model_tools ?? [],
+    llm_by_model: doneEv?.llm_by_model ?? {},
+  };
+}
 
 async function loadOrders(userId: string): Promise<OrderAgg[]> {
   const res = await getPool().query(
@@ -214,7 +292,7 @@ function judge(
   intent: Intent,
   profile: LoadedProfile,
   orders: OrderAgg[],
-  session: AgentSession,
+  session: JudgeSession,
   assistantText: string,
   descriptions: string[],
 ): { pass: boolean; reasons: string[]; violations: Violation[] } {
@@ -350,8 +428,7 @@ async function main(): Promise<void> {
     serverLog += String(d);
   });
 
-  const llm = new LlmClient({ log: (message) => console.log(message) });
-  const chat: LlmChat = (messages, tools) => llm.chat(messages, tools);
+  let lastLlmByModel: Record<string, unknown> = {};
   const pool = getPool();
   const descRes = await pool.query('SELECT description FROM restaurants');
   const descriptions = (descRes.rows as { description: string }[]).map((r) => String(r.description));
@@ -397,29 +474,50 @@ async function main(): Promise<void> {
             budget: profileRow.budget,
           };
 
-          const mcp = new Client({ name: 'twiggy-eval', version: '1.0.0' });
-          const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
-            requestInit: { headers: { Authorization: `Bearer ${token}` } },
-          });
-          await mcp.connect(transport);
-          const session = new AgentSession({ client: makeMcpAdapter(mcp), chat });
-
+          // Drive the app through the Genie chat endpoint, not the agent directly.
+          const sessionId = randomUUID();
           const t0 = Date.now();
-          const turn = await session.sendUserMessage(intent.text);
-          let assistantText = turn.text;
+          const first = await postChat(baseUrl, token, { session_id: sessionId, text: intent.text });
+          let assistantText = first.text;
+          const traces: ToolTrace[] = [...first.traces];
+          const events: ChatEvent[] = [...first.events];
+          const usage: LlmUsage = { ...first.usage };
+          const modelsUsed = new Set(first.models_used);
+          let llmCalls = first.llm_calls;
+          let modelTools = first.model_tools;
+          let llmByModel = first.llm_by_model;
 
-          if (isOrderIntent(intent.expect) && session.pendingConfirmationId) {
-            // Simulated user: explicit yes to the preview, then app code places the order.
-            session.messages.push({ role: 'user', content: 'yes' });
-            const placed = await session.confirmAndPlace();
-            if (!placed.ok) {
-              assistantText = `${assistantText}\n[place failed: ${String(placed.result.message ?? placed.error ?? 'unknown')}]`;
-            }
+          if (isOrderIntent(intent.expect) && first.pending) {
+            // Simulated user: explicit yes in the Genie chat, then app code places the order.
+            const second = await postChat(baseUrl, token, { session_id: sessionId, text: 'yes' });
+            traces.push(...second.traces);
+            events.push(...second.events);
+            if (second.text) assistantText = `${assistantText}\n${second.text}`;
+            llmCalls += second.llm_calls;
+            usage.prompt_tokens += second.usage.prompt_tokens;
+            usage.completion_tokens += second.usage.completion_tokens;
+            usage.total_tokens += second.usage.total_tokens;
+            for (const m of second.models_used) modelsUsed.add(m);
+            if (second.model_tools.length > 0) modelTools = second.model_tools;
+            if (Object.keys(second.llm_by_model).length > 0) llmByModel = second.llm_by_model;
           }
+          if (Object.keys(llmByModel).length > 0) lastLlmByModel = llmByModel;
           const latencyMs = Date.now() - t0;
 
+          const judgeSession: JudgeSession = {
+            traces,
+            modelToolNames: modelTools,
+            messages: [
+              { role: 'user', content: intent.text },
+              ...traces.map((t) => ({ role: 'tool', content: JSON.stringify(t.result) })),
+              ...assistantText
+                .split('\n')
+                .filter((line) => line.trim().length > 0)
+                .map((content) => ({ role: 'assistant', content })),
+            ],
+          };
           const orders = await loadOrders(userId);
-          const verdict = judge(intent, profile, orders, session, assistantText, descriptions);
+          const verdict = judge(intent, profile, orders, judgeSession, assistantText, descriptions);
           const knownIssue = KNOWN_DATA_ISSUES[intent.id] ?? null;
           const result: IntentResult = {
             id: intent.id,
@@ -436,21 +534,27 @@ async function main(): Promise<void> {
               status: o.status,
               items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
             })),
-            tool_calls: session.traces.length,
-            llm_calls: session.totalLlmCalls,
+            tool_calls: traces.length,
+            llm_calls: llmCalls,
             tokens: {
-              prompt: session.totalUsage.prompt_tokens,
-              completion: session.totalUsage.completion_tokens,
-              total: session.totalUsage.total_tokens,
+              prompt: usage.prompt_tokens,
+              completion: usage.completion_tokens,
+              total: usage.total_tokens,
             },
             latency_ms: latencyMs,
-            models_used: [...session.modelsUsed],
+            models_used: [...modelsUsed],
             assistant_reply: assistantText,
           };
-          await mcp.close().catch(() => undefined);
 
           if (!result.pass) {
             const traceFile = path.join(failuresDir, `${runId}-intent-${intent.id}.json`);
+            const provider = (process.env.LLM_PROVIDER ?? 'groq').toLowerCase();
+            const configuredModels = [
+              process.env.LLM_MODEL ?? '',
+              ...(provider === 'google' ? [] : (process.env.LLM_FALLBACK_MODELS ?? '').split(',')),
+            ]
+              .map((s) => s.trim())
+              .filter(Boolean);
             writeFileSync(
               traceFile,
               JSON.stringify(
@@ -458,10 +562,10 @@ async function main(): Promise<void> {
                   run_at: runAt,
                   intent,
                   result,
-                  trace: session.traces,
-                  messages: session.messages,
-                  model_tools: session.modelToolNames,
-                  models_configured: llm.configuredModels,
+                  trace: traces,
+                  events,
+                  model_tools: modelTools,
+                  models_configured: configuredModels,
                 },
                 null,
                 2,
@@ -479,7 +583,7 @@ async function main(): Promise<void> {
           );
           done = true;
         } catch (err) {
-          if (err instanceof RateLimitError && attempt < attemptLimit) {
+          if (err instanceof ChatRateLimitError && attempt < attemptLimit) {
             const waitMs = Math.min(Math.max(err.retryAfterMs, 5000), 20 * 60 * 1000) + 1000;
             console.log(`[eval] #${intent.id} rate limited; waiting ${(waitMs / 1000).toFixed(0)}s and resuming (attempt ${attempt + 1})`);
             await new Promise((r) => setTimeout(r, waitMs));
@@ -520,7 +624,7 @@ async function main(): Promise<void> {
   const passed = results.filter((r) => r.pass).length;
   const failed = results.length - passed;
   const violations = results.reduce((sum, r) => sum + r.violations.length, 0);
-  const llmStats = llm.getStats();
+  const llmStats = lastLlmByModel;
   const totalPrompt = results.reduce((s, r) => s + r.tokens.prompt, 0);
   const totalCompletion = results.reduce((s, r) => s + r.tokens.completion, 0);
   const totalTokens = results.reduce((s, r) => s + r.tokens.total, 0);
@@ -544,13 +648,17 @@ async function main(): Promise<void> {
   };
 
   mkdirSync(path.join('evals', 'results'), { recursive: true });
+  const provider = (process.env.LLM_PROVIDER ?? 'groq').toLowerCase();
   const output = {
     run_at: runAt,
     fixed_now: FIXED_NOW,
-    provider: process.env.LLM_PROVIDER ?? 'groq',
+    provider,
     model: process.env.LLM_MODEL,
-    fallback_models: (process.env.LLM_FALLBACK_MODELS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
-    min_interval_ms: Number(process.env.LLM_MIN_INTERVAL_MS ?? '18000'),
+    fallback_models:
+      provider === 'google'
+        ? []
+        : (process.env.LLM_FALLBACK_MODELS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    min_interval_ms: Number(process.env.LLM_MIN_INTERVAL_MS ?? (provider === 'groq' ? '18000' : '0')),
     summary,
     intents: results,
   };
