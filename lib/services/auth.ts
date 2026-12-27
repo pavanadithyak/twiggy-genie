@@ -72,6 +72,7 @@ export async function signup(input: SignupInput, opts: { now?: Date } = {}): Pro
 
 export type LoginResult =
   | { ok: true; user_id: string; token: string }
+  | { ok: false; code: 'EMAIL_NOT_FOUND'; message: string }
   | { ok: false; code: 'INVALID_CREDENTIALS'; message: string };
 
 export async function login(input: LoginInput, opts: { now?: Date } = {}): Promise<LoginResult> {
@@ -79,9 +80,12 @@ export async function login(input: LoginInput, opts: { now?: Date } = {}): Promi
   const email = input.email.trim().toLowerCase();
   const res = await getPool().query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
   const row = res.rows[0] as { id: string; password_hash: string | null } | undefined;
-  const valid = row?.password_hash ? await verifyPassword(input.password, row.password_hash) : false;
-  if (!row || !valid) {
-    return { ok: false, code: 'INVALID_CREDENTIALS', message: 'Email or password is not correct.' };
+  if (!row) {
+    return { ok: false, code: 'EMAIL_NOT_FOUND', message: 'Email not found. Create an account.' };
+  }
+  const valid = row.password_hash ? await verifyPassword(input.password, row.password_hash) : false;
+  if (!valid) {
+    return { ok: false, code: 'INVALID_CREDENTIALS', message: 'Password is not correct.' };
   }
   const token = await withTransaction((client) => issueToken(client, row.id, now));
   return { ok: true, user_id: row.id, token };

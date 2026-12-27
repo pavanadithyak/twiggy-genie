@@ -48,8 +48,10 @@ export function zodMessage(err: unknown): string {
 export function statusForCode(code: string): number {
   switch (code) {
     case 'UNAUTHORIZED':
+    case 'INVALID_CREDENTIALS':
       return 401;
     case 'NOT_FOUND':
+    case 'EMAIL_NOT_FOUND':
       return 404;
     case 'EMAIL_TAKEN':
     case 'STALE':

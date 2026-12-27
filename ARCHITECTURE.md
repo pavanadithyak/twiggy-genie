@@ -33,6 +33,15 @@ Human consent is enforced one layer up, in the Genie app:
 
 This split is deliberate: the MCP server stays safe for any client, and the chat app adds the yes step for this UI. It is not proof for direct MCP clients.
 
+## Login errors and account enumeration
+
+`POST /api/auth/login` returns two different errors:
+
+- `404 EMAIL_NOT_FOUND` with "Email not found. Create an account." when the email has no account. The `/login` page shows a link to `/signup` for this case.
+- `401 INVALID_CREDENTIALS` with "Password is not correct." when the email exists and the password is wrong.
+
+Tradeoff: this lets anyone check if an email has an account (account enumeration). The separate messages and the signup link are easier for users, and they match the spec. The tradeoff to accept: an attacker can find registered emails. If that becomes a problem, return one `INVALID_CREDENTIALS` error for both cases and remove the signup link from the error.
+
 ## Ask vs act
 
 The model should act when the request has a usable clue, and ask only when it has none.

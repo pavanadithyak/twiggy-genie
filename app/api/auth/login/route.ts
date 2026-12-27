@@ -8,6 +8,6 @@ export async function POST(req: Request) {
   const validated = loginSchema.safeParse(parsed.data);
   if (!validated.success) return errorJson('INVALID_INPUT', zodMessage(validated.error), 400);
   const res = await login(validated.data);
-  if (!res.ok) return serviceError({ ...res, code: 'UNAUTHORIZED' });
+  if (!res.ok) return serviceError(res);
   return json(res);
 }

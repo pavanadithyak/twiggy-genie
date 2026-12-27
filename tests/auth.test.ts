@@ -75,10 +75,24 @@ describe('auth service', () => {
 
     const wrong = await login({ email, password: 'wrong-password' }, { now: FIXED });
     expect(wrong.ok).toBe(false);
+    if (!wrong.ok) {
+      expect(wrong.code).toBe('INVALID_CREDENTIALS');
+      expect(wrong.message).toBe('Password is not correct.');
+    }
 
     const good = mustOk(await login({ email, password: 'correct-password' }, { now: FIXED }));
     expect(good.user_id).toBe(created.user_id);
     expect(await authenticateToken(good.token, FIXED)).toBe(created.user_id);
+  });
+
+  it('login returns EMAIL_NOT_FOUND for an unregistered email', async () => {
+    const email = `missing-${Date.now()}-${Math.random()}@example.com`;
+    const res = await login({ email, password: 'any-password' }, { now: FIXED });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('EMAIL_NOT_FOUND');
+      expect(res.message).toBe('Email not found. Create an account.');
+    }
   });
 
   it('eval user gets a token, city-centre profile and no password', async () => {

@@ -10,11 +10,13 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [emailNotFound, setEmailNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setEmailNotFound(false);
     setBusy(true);
     try {
       const res = await fetch('/api/auth/login', {
@@ -22,8 +24,9 @@ export default function LoginPage() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = (await res.json().catch(() => ({}))) as { token?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { token?: string; code?: string; message?: string };
       if (!res.ok || !data.token) {
+        setEmailNotFound(data.code === 'EMAIL_NOT_FOUND');
         setError(data.message ?? 'Login failed.');
         return;
       }
@@ -57,7 +60,17 @@ export default function LoginPage() {
             </button>
             <Link href="/signup">Create an account</Link>
           </div>
-          {error && <p className="error">{error}</p>}
+          {error && (
+            <p className="error">
+              {error}
+              {emailNotFound && (
+                <>
+                  {' '}
+                  <Link href="/signup">Create an account</Link>
+                </>
+              )}
+            </p>
+          )}
         </form>
       </div>
     </main>
