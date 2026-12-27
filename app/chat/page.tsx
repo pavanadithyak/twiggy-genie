@@ -123,22 +123,80 @@ export default function ChatPage() {
   const orderId = order?.id;
   useEffect(() => {
     if (!orderId) return;
-    let stop = false;
-    const load = async () => {
-      const res = await fetch(`/api/track?order_id=${encodeURIComponent(orderId)}`, {
-        headers: authHeaders(),
-      });
-      if (!res.ok) return;
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; order?: OrderView };
-      if (!stop && data.ok && data.order) setOrder(data.order);
+    let stopped = false;
+    let terminal = false;
+    let controller: AbortController | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // Fetch streaming so the bearer token goes in a header, not the URL.
+    // The server ends each stream before the Vercel function limit; reconnect here.
+    const connect = async () => {
+      if (stopped || terminal) return;
+      controller = new AbortController();
+      try {
+        const res = await fetch(`/api/track/stream?order_id=${encodeURIComponent(orderId)}`, {
+          headers: authHeaders(),
+          signal: controller.signal,
+        });
+        if (res.status === 401) {
+          clearToken();
+          router.replace('/login');
+          return;
+        }
+        if (!res.ok || !res.body) throw new Error('Tracking stream failed.');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let idx = buffer.indexOf('\n\n');
+          while (idx >= 0) {
+            const block = buffer.slice(0, idx);
+            buffer = buffer.slice(idx + 2);
+            let event = 'message';
+            let data = '';
+            for (const line of block.split('\n')) {
+              if (line.startsWith('event:')) event = line.slice(6).trim();
+              else if (line.startsWith('data:')) data += line.slice(5).trim();
+            }
+            if (data) {
+              try {
+                const parsed = JSON.parse(data) as {
+                  ok?: boolean;
+                  order?: OrderView;
+                  code?: string;
+                  message?: string;
+                };
+                if (event === 'order' && parsed.ok && parsed.order) {
+                  if (stopped) return;
+                  setOrder(parsed.order);
+                  if (parsed.order.status === 'DELIVERED' || parsed.order.status === 'CANCELLED') {
+                    terminal = true;
+                  }
+                } else if (event === 'error') {
+                  terminal = true;
+                }
+              } catch {
+                // Ignore a broken event; the next one still works.
+              }
+            }
+            idx = buffer.indexOf('\n\n');
+          }
+        }
+      } catch {
+        if (stopped) return;
+      }
+      if (!stopped && !terminal) retryTimer = setTimeout(connect, 1500);
     };
-    load();
-    const timer = setInterval(load, 10000);
+    void connect();
     return () => {
-      stop = true;
-      clearInterval(timer);
+      stopped = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      controller?.abort();
     };
-  }, [orderId]);
+  }, [orderId, router]);
 
   function patchLast(fn: (m: Msg) => Msg) {
     setMessages((prev) => {

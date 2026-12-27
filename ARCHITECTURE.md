@@ -42,6 +42,16 @@ This split is deliberate: the MCP server stays safe for any client, and the chat
 
 Tradeoff: this lets anyone check if an email has an account (account enumeration). The separate messages and the signup link are easier for users, and they match the spec. The tradeoff to accept: an attacker can find registered emails. If that becomes a problem, return one `INVALID_CREDENTIALS` error for both cases and remove the signup link from the error.
 
+## Live order tracking (G3)
+
+`/chat` tracks an order over Server-Sent Events (SSE): one long HTTP response that pushes updates. The browser reads it with `fetch` and a stream reader, not `EventSource`. `EventSource` cannot send headers, and the bearer token must stay out of the URL.
+
+- `GET /api/track/stream?order_id=...` checks the bearer token with `authenticateRequest`. All track queries use that user id, so another user's order returns `NOT_FOUND`.
+- `streamOrderUpdates` in `lib/track-stream.ts` polls `trackOrder` every 2 seconds and sends `event: order` only when the derived status changes. It sends `: ping` comments on other polls.
+- The stream closes on `DELIVERED` or `CANCELLED`, on an error, or after 50 seconds (`TRACK_STREAM_MAX_MS`). The route sets `maxDuration = 60`, so the stream always ends before the Vercel function limit.
+- The browser reconnects 1.5 seconds after a stream ends, unless the order is final or an error came back. The first event arrives as soon as the stream opens.
+- Tests in `tests/track-sse.test.ts` cover user scoping, closing on `DELIVERED` and `CANCELLED`, the time limit, and unknown orders.
+
 ## Ask vs act
 
 The model should act when the request has a usable clue, and ask only when it has none.
