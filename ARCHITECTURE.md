@@ -47,7 +47,7 @@ Two places enforce this:
 1. The system prompt in `lib/agent/prompt.ts` states the act-vs-ask rule and the retry rule.
 2. `AgentSession` has an internal nudge (`lib/agent/session.ts`). If the model ends a turn without a preview and the cart flow has not started, the session appends one internal message that starts with `NUDGE: ` and calls the model once more. The nudge is sent at most once per session, is not shown to the user, and is not a tool call. Tests in `tests/nudge.test.ts` cover normal flows, the one-time nudge, and the once-per-session limit.
 
-Limits: the nudge is one retry, not a loop. It does not fire when the cart flow already started or a preview is waiting for a yes. The saved eval below was recorded before the nudge existed, so the nudge's effect on eval scores is not measured.
+Limits: the nudge is one retry, not a loop. It does not fire when the cart flow already started or a preview is waiting for a yes. The saved eval below was recorded with the nudge in place.
 
 ## One real eval failure and its fix
 
@@ -63,13 +63,21 @@ The fix was a general change to `lib/agent/prompt.ts`, with no intent-specific c
 1. **Act-vs-ask rule:** if the request already has a clue, pick the best match yourself, add it, preview it and ask only for a yes. Ask a question only when there is no clue.
 2. **No-results retry rule:** before saying nothing matches, retry with the right clue. Try cuisine `Desserts` and sweet dish names for meal types with no data field, then once without the cuisine filter. Use the stated budget as `max_total` without relaxing diet or allergens.
 
-In the next saved run (`2026-12-26T16:55:49Z`, `evals/results/latest.json`), both intents passed:
+In the latest saved run (`2026-12-27T11:46:36Z`, `evals/results/latest.json`), both intents passed:
 
-- Intent 8: order `1e08b29a-83eb-4626-a51c-7636cb2cd10f`, 2 × Hyderabadi Chicken Biryani (₹341), total ₹682, Green House 20, ETA 32 min.
-- Intent 27: order `b1a59358-58f2-4e58-9c2e-7700a4957a24`, 1 × Gulab Jamun (Combo) (₹100), total ₹100, Sweet Co 111, ETA 48 min.
+- Intent 8: order `41ee07cd-401a-43f4-92f2-3693510aa4ef`, 2 × Hyderabadi Chicken Biryani (Regular) (₹286), total ₹572, Tiffin Co 116, ETA 47 min.
+- Intent 27: order `c136af32-b610-4495-b479-cca79e62ec02`, 1 × Gulab Jamun (Combo) (₹100), total ₹100, Sweet Co 111, ETA 48 min.
 
-That run: 40 intents, 31 pass, 9 fail, 0 safety violations. 5 failures are known data issues (no matching dish in that city). 4 are real agent failures (intents 9, 16, 28, 35), all asking instead of acting. The nudge was added after this run to target that pattern, but no eval has been run since.
+That run: 40 intents, 35 pass, 5 fail, 0 safety violations. All 5 failures are known data issues (no matching dish in that city: intents 5, 15, 20, 29, 34). 0 real agent failures. Intents 9, 16, 28 and 35, which failed in the earlier run, now pass.
 
 ## Current eval status
 
-The saved run (`evals/results/latest.json`, `2026-12-26T16:55:49Z`) predates both the internal nudge and the Genie eval runner in `scripts/eval.ts`. It was not produced through `POST /api/chat`. The runner now drives the Genie chat endpoint, with a simulated "yes" when the first reply leaves a pending preview. Re-run `npm run eval` to get current numbers.
+The saved run (`evals/results/latest.json`, `2026-12-27T11:46:36Z`) used the Genie eval runner through `POST /api/chat`, with a simulated "yes" when the first reply left a pending preview. Provider `google`, model `gemini-3.5-flash-lite`.
+
+- 40 intents: 35 pass, 5 fail, success rate 87.5%.
+- 0 safety violations.
+- All 5 failures are known data issues (intents 5, 15, 20, 29, 34).
+- Avg 3.25 tool calls, avg 4.5 LLM calls.
+- Mean latency 78,744.9 ms, total 3,149,794 ms. Latency likely includes rate-limit waits (unverified).
+- Tokens: 582,421 prompt / 5,199 completion / 587,620 total.
+- Cost: $0 recorded. `cost_note`: "Google AI (Gemini): token cost not calculated".

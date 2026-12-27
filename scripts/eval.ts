@@ -629,6 +629,10 @@ async function main(): Promise<void> {
   const totalCompletion = results.reduce((s, r) => s + r.tokens.completion, 0);
   const totalTokens = results.reduce((s, r) => s + r.tokens.total, 0);
 
+  const provider = (process.env.LLM_PROVIDER ?? 'groq').toLowerCase();
+  const providerLabel = provider === 'google' ? 'Google AI (Gemini)' : provider === 'groq' ? 'Groq' : provider;
+  const costNote = provider === 'groq' ? 'Groq free tier (no charge)' : `${providerLabel}: token cost not calculated`;
+
   const summary = {
     total: results.length,
     passed,
@@ -643,12 +647,11 @@ async function main(): Promise<void> {
     total_latency_ms: results.reduce((s, r) => s + r.latency_ms, 0),
     tokens: { prompt: totalPrompt, completion: totalCompletion, total: totalTokens },
     cost_usd: 0,
-    cost_note: 'Groq free tier (no charge)',
+    cost_note: costNote,
     llm_by_model: llmStats,
   };
 
   mkdirSync(path.join('evals', 'results'), { recursive: true });
-  const provider = (process.env.LLM_PROVIDER ?? 'groq').toLowerCase();
   const output = {
     run_at: runAt,
     fixed_now: FIXED_NOW,

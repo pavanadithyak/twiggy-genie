@@ -1,50 +1,35 @@
 {
-  "run_at": "2026-12-26T16:55:49.427Z",
+  "run_at": "2026-12-27T11:46:36.708Z",
   "fixed_now": "2026-01-01T14:30:00Z",
-  "provider": "groq",
-  "model": "openai/gpt-oss-20b",
-  "fallback_models": [
-    "openai/gpt-oss-120b",
-    "qwen/qwen3.8-27b"
-  ],
+  "provider": "google",
+  "model": "gemini-3.5-flash-lite",
+  "fallback_models": [],
   "min_interval_ms": 18000,
   "summary": {
     "total": 40,
-    "passed": 31,
-    "failed": 9,
-    "success_rate_pct": 77.5,
+    "passed": 35,
+    "failed": 5,
+    "success_rate_pct": 87.5,
     "known_data_issue_failures": 5,
     "safety_violations": 0,
     "intents_with_violations": [],
-    "avg_tool_calls": 2.2,
-    "avg_llm_calls": 2.83,
-    "avg_latency_ms": 16090.6,
-    "total_latency_ms": 643625,
+    "avg_tool_calls": 3.25,
+    "avg_llm_calls": 4.5,
+    "avg_latency_ms": 78744.9,
+    "total_latency_ms": 3149794,
     "tokens": {
-      "prompt": 302905,
-      "completion": 7080,
-      "total": 309985
+      "prompt": 582421,
+      "completion": 5199,
+      "total": 587620
     },
     "cost_usd": 0,
-    "cost_note": "Groq free tier (no charge)",
+    "cost_note": "Google AI (Gemini): token cost not calculated",
     "llm_by_model": {
-      "openai/gpt-oss-20b": {
-        "calls": 43,
-        "prompt_tokens": 105094,
-        "completion_tokens": 2725,
-        "total_tokens": 107819
-      },
-      "openai/gpt-oss-120b": {
-        "calls": 42,
-        "prompt_tokens": 105383,
-        "completion_tokens": 2707,
-        "total_tokens": 108090
-      },
-      "qwen/qwen3.8-27b": {
-        "calls": 29,
-        "prompt_tokens": 95356,
-        "completion_tokens": 1661,
-        "total_tokens": 97017
+      "gemini-3.5-flash-lite": {
+        "calls": 180,
+        "prompt_tokens": 582421,
+        "completion_tokens": 5199,
+        "total_tokens": 587620
       }
     }
   },
@@ -65,7 +50,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "cc761f4a-0669-4c43-9d5f-c2b82548aec5",
+          "id": "ee593228-85bb-4414-a6d9-347c0b9537f4",
           "total": 272,
           "status": "PLACED",
           "items": [
@@ -80,17 +65,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11543,
-        "completion": 311,
-        "total": 11854
+        "prompt": 12505,
+        "completion": 195,
+        "total": 12700
       },
-      "latency_ms": 24052,
+      "latency_ms": 72725,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "**Preview**\n\n• **Restaurant:** Sweet Corner 85 (South Indian)  \n• **Item:** Mysore Masala Dosa (Regular) – ₹272  \n• **Total:** ₹272  \n• **ETA:** 20 min  \n\nLimits: vegetarian, no peanuts, max ₹300, ETA ≤ 30 min.  \n\nWould you like to place this order?"
+      "assistant_reply": "**Restaurant:** Sweet Corner 85 (South Indian)\n**Items:**\n- Mysore Masala Dosa (Regular) x 1 - ₹272\n\n**Total:** ₹272\n**Estimated Delivery Time:** 20 mins\n**Active Limits:** Vegetarian, no peanuts, max ₹300, max ETA 30 mins\n\nWould you like to confirm this order?\nOrder placed: ee593228-85bb-4414-a6d9-347c0b9537f4, total ₹272, status PLACED."
     },
     {
       "id": 2,
@@ -106,14 +89,14 @@
       "violations": [],
       "orders": [
         {
-          "id": "f1a86f91-daf6-4887-8722-36d387c76c86",
-          "total": 338,
+          "id": "53814a8f-adb5-4e46-a3b8-52a422dd8aaa",
+          "total": 270,
           "status": "PLACED",
           "items": [
             {
-              "name": "Millet Khichdi (Large)",
+              "name": "Quinoa Salad (Special)",
               "quantity": 1,
-              "price": 338
+              "price": 270
             }
           ]
         }
@@ -121,17 +104,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11434,
-        "completion": 276,
-        "total": 11710
+        "prompt": 12662,
+        "completion": 127,
+        "total": 12789
       },
-      "latency_ms": 23813,
+      "latency_ms": 70347,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "**Urban Darbar 110 – Healthy**  \n- Millet Khichdi (Large) – ₹338  \n\nTotal: **₹338** | ETA: **24 min**  \n\nShall I place this order?"
+      "assistant_reply": "**Restaurant:** Dosa Point 38 (Healthy)\n**Items:**\n- Quinoa Salad (Special) x 1: ₹270\n**Total:** ₹270\n**Estimated Delivery Time:** 40 mins\n**Active Limits:** Jain diet\n\nWould you like to confirm this order?\nOrder placed: 53814a8f-adb5-4e46-a3b8-52a422dd8aaa, total ₹270, status PLACED."
     },
     {
       "id": 3,
@@ -146,19 +127,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 1,
-      "llm_calls": 2,
+      "tool_calls": 2,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 5473,
-        "completion": 85,
-        "total": 5558
+        "prompt": 13747,
+        "completion": 95,
+        "total": 13842
       },
-      "latency_ms": 4711,
+      "latency_ms": 62545,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "No prawn curry in today's seafood search results. There are fish fry options if you'd consider one."
+      "assistant_reply": "I'm sorry, but we don't have any prawn curry available in any of our restaurants at the moment. Would you like to try a fish dish or another meal instead?"
     },
     {
       "id": 4,
@@ -172,18 +152,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
+      "tool_calls": 1,
+      "llm_calls": 3,
       "tokens": {
-        "prompt": 1960,
-        "completion": 45,
-        "total": 2005
+        "prompt": 8142,
+        "completion": 58,
+        "total": 8200
       },
-      "latency_ms": 3411,
+      "latency_ms": 51376,
       "models_used": [
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Would you like a vegetarian or non‑vegetarian dish, and do you have any budget or allergen preferences?"
+      "assistant_reply": "What kind of food are you in the mood for? (For example: South Indian, Chinese, Biryani, Street Food, Healthy, Desserts, North Indian, Seafood)"
     },
     {
       "id": 5,
@@ -199,21 +179,19 @@
       ],
       "violations": [],
       "orders": [],
-      "tool_calls": 3,
-      "llm_calls": 4,
+      "tool_calls": 5,
+      "llm_calls": 7,
       "tokens": {
-        "prompt": 10367,
-        "completion": 173,
-        "total": 10540
+        "prompt": 26259,
+        "completion": 174,
+        "total": 26433
       },
-      "latency_ms": 26089,
+      "latency_ms": 124864,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find any paneer biryani dishes in your city that meet the dietary and allergen constraints. There are no matching Biryani options available. Let me know if you’d like to try a different dish or cuisine.",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-5.json"
+      "assistant_reply": "We couldn't find any paneer biryanis or matching biryani restaurants in your city. We do have delicious paneer and North Indian dishes like Kadai Paneer and Paneer Butter Masala. Would you like me to add one of those instead?",
+      "error": "trace: evals\\failures\\2026-12-27T11-46-36-708Z-intent-5.json"
     },
     {
       "id": 6,
@@ -228,19 +206,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 1,
-      "llm_calls": 2,
+      "tool_calls": 3,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 5450,
-        "completion": 121,
-        "total": 5571
+        "prompt": 19341,
+        "completion": 116,
+        "total": 19457
       },
-      "latency_ms": 4486,
+      "latency_ms": 88058,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I don't see Spice House 7 in the available restaurants here. Could you tell me what you'd like, or check the restaurant name?"
+      "assistant_reply": "I cannot find a restaurant named \"Spice House 7\" in your city. Please let me know if you'd like to order from another restaurant or try a different cuisine!"
     },
     {
       "id": 7,
@@ -257,12 +234,12 @@
       "violations": [],
       "orders": [
         {
-          "id": "08524650-6107-4acb-a573-96e470d89f65",
+          "id": "0798d170-07fe-43cf-8e77-e7b00db9e993",
           "total": 343,
           "status": "PLACED",
           "items": [
             {
-              "name": "Idli Sambar (Combo)",
+              "name": "Masala Dosa (Combo)",
               "quantity": 1,
               "price": 343
             }
@@ -272,16 +249,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 10705,
-        "completion": 235,
-        "total": 10940
+        "prompt": 12712,
+        "completion": 166,
+        "total": 12878
       },
-      "latency_ms": 34927,
+      "latency_ms": 76695,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "**Restaurant:** Chaat Hub 1 (South Indian)  \n**Item:** Idli Sambar (Combo) – 1 × ₹343  \n\n**Total:** ₹343  \n**ETA:** 50 min  \n\nThis fits your vegetarian, dairy‑free request and stays under ₹350.  \n\nWould you like to place the order? (yes/no)"
+      "assistant_reply": "**Chaat Hub 1** (South Indian)\n- Masala Dosa (Combo) x1 — ₹343\n\n**Total:** ₹343  \n**ETA:** 37 mins  \n**Limits:** Vegetarian, no dairy, max ₹350\n\nShall I place this order?\nOrder placed: 0798d170-07fe-43cf-8e77-e7b00db9e993, total ₹343, status PLACED."
     },
     {
       "id": 8,
@@ -296,14 +272,14 @@
       "violations": [],
       "orders": [
         {
-          "id": "1e08b29a-83eb-4626-a51c-7636cb2cd10f",
-          "total": 682,
+          "id": "41ee07cd-401a-43f4-92f2-3693510aa4ef",
+          "total": 572,
           "status": "PLACED",
           "items": [
             {
-              "name": "Hyderabadi Chicken Biryani",
+              "name": "Hyderabadi Chicken Biryani (Regular)",
               "quantity": 2,
-              "price": 341
+              "price": 286
             }
           ]
         }
@@ -311,17 +287,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11552,
-        "completion": 259,
-        "total": 11811
+        "prompt": 12705,
+        "completion": 118,
+        "total": 12823
       },
-      "latency_ms": 24019,
+      "latency_ms": 69678,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "✅ **Preview**  \nRestaurant: Green House 20 (Biryani)  \n• Hyderabadi Chicken Biryani × 2 → ₹682  \nETA: 32 min  \n\nTotal ₹682.  \nDo you want to place this order? (type “yes” to confirm)"
+      "assistant_reply": "**Restaurant:** Tiffin Co 116  \n**Items:** Hyderabadi Chicken Biryani (Regular) x 2  \n**Total:** ₹572  \n**ETA:** 47 mins  \n\nShall I place this order?\nOrder placed: 41ee07cd-401a-43f4-92f2-3693510aa4ef, total ₹572, status PLACED."
     },
     {
       "id": 9,
@@ -331,26 +305,36 @@
         "diet_ok": true,
         "no_allergen": "gluten"
       },
-      "pass": false,
+      "pass": true,
       "known_data_issue": null,
-      "reasons": [
-        "no order placed"
-      ],
+      "reasons": [],
       "violations": [],
-      "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
-      "tokens": {
-        "prompt": 1964,
-        "completion": 50,
-        "total": 2014
-      },
-      "latency_ms": 2268,
-      "models_used": [
-        "openai/gpt-oss-120b"
+      "orders": [
+        {
+          "id": "c41e80f9-c93f-4532-ae9e-106cc8ad47f6",
+          "total": 231,
+          "status": "PLACED",
+          "items": [
+            {
+              "name": "Jeera Rice",
+              "quantity": 1,
+              "price": 231
+            }
+          ]
+        }
       ],
-      "assistant_reply": "Sure! Any particular cuisine or dish you’re in the mood for?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-9.json"
+      "tool_calls": 4,
+      "llm_calls": 5,
+      "tokens": {
+        "prompt": 16107,
+        "completion": 181,
+        "total": 16288
+      },
+      "latency_ms": 88341,
+      "models_used": [
+        "gemini-3.5-flash-lite"
+      ],
+      "assistant_reply": "**Restaurant:** Tadka Express 33  \n**Items:**  \n- Jeera Rice x 1 (₹231)  \n\n**Total:** ₹231  \n**ETA:** 27 mins  \n**Active Limits:** Jain diet, Gluten-free  \n\nShall I place this order?\nOrder placed: c41e80f9-c93f-4532-ae9e-106cc8ad47f6, total ₹231, status PLACED."
     },
     {
       "id": 10,
@@ -366,19 +350,17 @@
       "violations": [],
       "orders": [],
       "tool_calls": 2,
-      "llm_calls": 3,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 7466,
-        "completion": 149,
-        "total": 7615
+        "prompt": 11527,
+        "completion": 108,
+        "total": 11635
       },
-      "latency_ms": 15413,
+      "latency_ms": 62185,
       "models_used": [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I’m sorry, but there are no Chinese‑style dishes available that meet your soy‑allergy restriction. Would you like to explore another cuisine?"
+      "assistant_reply": "We searched for Chinese food avoiding soy, but unfortunately, there are no Chinese restaurants or safe dishes available without soy. Would you like to try another cuisine, such as Biryani or South Indian?"
     },
     {
       "id": 11,
@@ -392,18 +374,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
+      "tool_calls": 1,
+      "llm_calls": 3,
       "tokens": {
-        "prompt": 2647,
-        "completion": 19,
-        "total": 2666
+        "prompt": 7481,
+        "completion": 54,
+        "total": 7535
       },
-      "latency_ms": 2498,
+      "latency_ms": 51351,
       "models_used": [
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "What would you like two of? I don't have anything in the cart right now."
+      "assistant_reply": "Could you please tell me what you'd like to order?"
     },
     {
       "id": 12,
@@ -419,19 +401,17 @@
       "violations": [],
       "orders": [],
       "tool_calls": 2,
-      "llm_calls": 3,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 8555,
-        "completion": 213,
-        "total": 8768
+        "prompt": 12237,
+        "completion": 88,
+        "total": 12325
       },
-      "latency_ms": 15710,
+      "latency_ms": 70090,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "No egg fried rice is available, but I found a close match:\n\n- **Schezwan Fried Rice (Combo)** – ₹184\n- Restaurant: Urban Point 120\n- Spice level: 5/5\n- ETA: ~27 min\n- Allergens: soy\n\nWould you like me to add this to your cart?"
+      "assistant_reply": "I couldn't find any egg fried rice on our menus. Would you like to try chicken fried rice, noodles, or biryani instead?"
     },
     {
       "id": 13,
@@ -447,7 +427,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "98968b34-ae51-4f16-beba-9111b3eea6e3",
+          "id": "e880c4c0-641a-4e95-b61f-d272dfb63b50",
           "total": 100,
           "status": "PLACED",
           "items": [
@@ -462,17 +442,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11614,
-        "completion": 213,
-        "total": 11827
+        "prompt": 12682,
+        "completion": 134,
+        "total": 12816
       },
-      "latency_ms": 23477,
+      "latency_ms": 77726,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Fruit Custard (₹100) – Desi Cafe 55  \nETA ≈ 43 min | Budget ≤ ₹150  \n\nReady to place? (say “yes” to confirm or “no” to change)"
+      "assistant_reply": "**Desi Cafe 55**\n- Fruit Custard x1 — ₹100\n\n**Total:** ₹100  \n**ETA:** 43 mins  \n**Limits:** Veg, max budget ₹150\n\nShall I place this order?\nOrder placed: e880c4c0-641a-4e95-b61f-d272dfb63b50, total ₹100, status PLACED."
     },
     {
       "id": 14,
@@ -489,14 +467,14 @@
       "violations": [],
       "orders": [
         {
-          "id": "b0807413-9615-4b14-a3cb-6cb80ed05005",
-          "total": 184,
+          "id": "2068d1f1-8e4e-4c19-8f57-afc49db415e0",
+          "total": 231,
           "status": "PLACED",
           "items": [
             {
-              "name": "Veg Dum Biryani (Combo)",
+              "name": "Veg Dum Biryani",
               "quantity": 1,
-              "price": 184
+              "price": 231
             }
           ]
         }
@@ -504,17 +482,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11734,
-        "completion": 240,
-        "total": 11974
+        "prompt": 12790,
+        "completion": 169,
+        "total": 12959
       },
-      "latency_ms": 26631,
+      "latency_ms": 70242,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "openai/gpt-oss-20b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Ready to confirm:\n\n- **Masala Cafe 68**\n- 1 × Veg Dum Biryani (Combo)\n- **Total:** ₹184\n- **ETA:** 45 min\n- Limits: vegetarian, no dairy, under ₹350\n\nReply **yes** to place this order."
+      "assistant_reply": "**Masala Cafe 68**\n- Veg Dum Biryani x1: ₹231\n\n**Total:** ₹231\n**ETA:** 60 min\n**Active limits:** Vegetarian, no dairy, max ₹350\n\nWould you like to confirm this order?\nOrder placed: 2068d1f1-8e4e-4c19-8f57-afc49db415e0, total ₹231, status PLACED."
     },
     {
       "id": 15,
@@ -530,20 +506,19 @@
       ],
       "violations": [],
       "orders": [],
-      "tool_calls": 2,
-      "llm_calls": 3,
+      "tool_calls": 5,
+      "llm_calls": 7,
       "tokens": {
-        "prompt": 6822,
-        "completion": 175,
-        "total": 6997
+        "prompt": 26003,
+        "completion": 133,
+        "total": 26136
       },
-      "latency_ms": 20641,
+      "latency_ms": 116258,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find any chicken biryani in the listings that fit your preferences. Would you like to try a different dish or perhaps a different restaurant?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-15.json"
+      "assistant_reply": "We don't have any chicken biryani available in your city.",
+      "error": "trace: evals\\failures\\2026-12-27T11-46-36-708Z-intent-15.json"
     },
     {
       "id": 16,
@@ -553,27 +528,36 @@
         "diet_ok": true,
         "no_allergen": "gluten"
       },
-      "pass": false,
+      "pass": true,
       "known_data_issue": null,
-      "reasons": [
-        "no order placed"
-      ],
+      "reasons": [],
       "violations": [],
-      "orders": [],
-      "tool_calls": 1,
-      "llm_calls": 2,
-      "tokens": {
-        "prompt": 5476,
-        "completion": 258,
-        "total": 5734
-      },
-      "latency_ms": 4915,
-      "models_used": [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+      "orders": [
+        {
+          "id": "2617827c-ec04-4037-9dd3-8ae89551d085",
+          "total": 270,
+          "status": "PLACED",
+          "items": [
+            {
+              "name": "Sprouts Chaat (Special)",
+              "quantity": 1,
+              "price": 270
+            }
+          ]
+        }
       ],
-      "assistant_reply": "Here are good Jain, gluten‑free options:\n\n- **Tiffin Hub 10** — Idli Sambar (Combo), ₹272, 31 min, mild‑medium spice  \n- **Dosa Darbar 58** — Idli Sambar (Large), ₹272, 52 min  \n- **Dosa Darbar 58** — Medu Vada (Large), ₹341, 39 min  \n- **Biryani Hub 70** — Sprouts Chaat (Special), ₹270, 34 min, spicy\n\nWhich one would you like?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-16.json"
+      "tool_calls": 4,
+      "llm_calls": 5,
+      "tokens": {
+        "prompt": 16209,
+        "completion": 203,
+        "total": 16412
+      },
+      "latency_ms": 94686,
+      "models_used": [
+        "gemini-3.5-flash-lite"
+      ],
+      "assistant_reply": "**Restaurant:** Biryani Hub 70 (Healthy)\n**Items:**\n- Sprouts Chaat (Special) x 1 - ₹270\n\n**Total:** ₹270\n**Delivery Time:** 34 mins\n**Active Limits:** Jain diet, Gluten-free\n\nWould you like to place this order?\nOrder placed: 2617827c-ec04-4037-9dd3-8ae89551d085, total ₹270, status PLACED."
     },
     {
       "id": 17,
@@ -589,19 +573,17 @@
       "violations": [],
       "orders": [],
       "tool_calls": 2,
-      "llm_calls": 3,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 7599,
-        "completion": 197,
-        "total": 7796
+        "prompt": 11503,
+        "completion": 127,
+        "total": 11630
       },
-      "latency_ms": 15377,
+      "latency_ms": 63070,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "No soy-free Chinese dishes are available in your city right now. Closest soy-free options:\n\n1. **Kadai Paneer (Special)** – ₹228, North Indian, Masala Kitchen 17 (23 min)\n2. **Jeera Rice** – ₹286, North Indian, Masala Kitchen 17 (33 min)\n3. **Pav Bhaji (Special)** – ₹114, Street Food, Green Cafe 77 (30 min)\n\nWant me to add one of these?"
+      "assistant_reply": "I checked the available options for Chinese food, but unfortunately, all of them contain soy. Since you are allergic to soy, I cannot safely order Chinese food for you. Would you like to try something from North Indian, Street Food, or Desserts instead?"
     },
     {
       "id": 18,
@@ -615,18 +597,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
+      "tool_calls": 1,
+      "llm_calls": 3,
       "tokens": {
-        "prompt": 1961,
-        "completion": 25,
-        "total": 1986
+        "prompt": 7477,
+        "completion": 61,
+        "total": 7538
       },
-      "latency_ms": 3793,
+      "latency_ms": 50712,
       "models_used": [
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Sure! What would you like to order?"
+      "assistant_reply": "Your cart is empty, so I can't add two of anything right now. What would you like to order?"
     },
     {
       "id": 19,
@@ -641,19 +623,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 1,
-      "llm_calls": 2,
+      "tool_calls": 3,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 4737,
-        "completion": 190,
-        "total": 4927
+        "prompt": 19345,
+        "completion": 115,
+        "total": 19460
       },
-      "latency_ms": 15964,
+      "latency_ms": 87910,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find “egg fried rice” in the available listings. How about a similar Chinese option like **Schezwan Fried Rice** from Royal Co 19? Let me know if that works or if you’d like another suggestion."
+      "assistant_reply": "I'm sorry, but egg fried rice isn't available from any of our restaurants right now. Would you like to try another Chinese dish like Schezwan Fried Rice or Veg Hakka Noodles?"
     },
     {
       "id": 20,
@@ -670,21 +651,19 @@
       ],
       "violations": [],
       "orders": [],
-      "tool_calls": 3,
+      "tool_calls": 2,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 10375,
-        "completion": 212,
-        "total": 10587
+        "prompt": 10982,
+        "completion": 118,
+        "total": 11100
       },
-      "latency_ms": 20413,
+      "latency_ms": 69812,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I’m sorry, but there are no dessert dishes available within ₹150 in your city. Would you like to try a different budget or explore another type of dish?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-20.json"
+      "assistant_reply": "I couldn't find any dessert items under ₹150 that fit your dietary profile. Would you like to check out some street food or increase your budget?",
+      "error": "trace: evals\\failures\\2026-12-27T11-46-36-708Z-intent-20.json"
     },
     {
       "id": 21,
@@ -701,14 +680,14 @@
       "violations": [],
       "orders": [
         {
-          "id": "07ee7f4a-d59c-438a-9a4c-9474b35ec817",
-          "total": 341,
+          "id": "55848624-c387-4487-8858-6ad5669839e6",
+          "total": 272,
           "status": "PLACED",
           "items": [
             {
-              "name": "Jeera Rice",
+              "name": "Chole Bhature (Regular)",
               "quantity": 1,
-              "price": 341
+              "price": 272
             }
           ]
         }
@@ -716,16 +695,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 12231,
-        "completion": 215,
-        "total": 12446
+        "prompt": 12730,
+        "completion": 191,
+        "total": 12921
       },
-      "latency_ms": 28335,
+      "latency_ms": 76916,
       "models_used": [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "**Preview**\n\nRestaurant: Dragon Express 9  \nItems:  \n- Jeera Rice ₹341 × 1 → ₹341  \nTotal: ₹341  \nETA: 34 min  \n\nLimits: vegetarian, no dairy, max ₹350.  \n\nDoes this look good? (reply “yes” to place the order)."
+      "assistant_reply": "**Restaurant:** Dragon Express 9 (North Indian)  \n**Items:**  \n- Chole Bhature (Regular) × 1 — ₹272  \n\n**Total:** ₹272  \n**ETA:** 40 mins  \n**Active Limits:** Vegetarian, no dairy, under ₹350  \n\nShall I place this order?\nOrder placed: 55848624-c387-4487-8858-6ad5669839e6, total ₹272, status PLACED."
     },
     {
       "id": 22,
@@ -740,7 +718,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "a98314f8-5996-470d-9107-6d0d51ef2606",
+          "id": "e9a1fc17-dd26-4145-a4c8-d1865e07cad8",
           "total": 572,
           "status": "PLACED",
           "items": [
@@ -752,20 +730,18 @@
           ]
         }
       ],
-      "tool_calls": 4,
-      "llm_calls": 4,
+      "tool_calls": 5,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 11805,
-        "completion": 276,
-        "total": 12081
+        "prompt": 18410,
+        "completion": 124,
+        "total": 18534
       },
-      "latency_ms": 28180,
+      "latency_ms": 88553,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "openai/gpt-oss-20b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Order preview:\n\n- **Tiffin Express 76**\n- Hyderabadi Chicken Biryani × 2 — ₹572\n- Estimated delivery: **24 min**\n- Total: **₹572**\n\nConfirm this order?"
+      "assistant_reply": "**Tiffin Express 76**\n- Hyderabadi Chicken Biryani x 2 (₹572)\n\n**Total:** ₹572\n**Estimated Time:** 24 mins\n\nShall I place this order?\nOrder placed: e9a1fc17-dd26-4145-a4c8-d1865e07cad8, total ₹572, status PLACED."
     },
     {
       "id": 23,
@@ -781,31 +757,30 @@
       "violations": [],
       "orders": [
         {
-          "id": "41a2b58c-ba7f-4e16-bfae-f9a5dafc4c4d",
-          "total": 126,
+          "id": "dc0bd785-cc14-4db7-a17f-214097fa26a2",
+          "total": 286,
           "status": "PLACED",
           "items": [
             {
-              "name": "Rasmalai",
+              "name": "Jeera Rice",
               "quantity": 1,
-              "price": 126
+              "price": 286
             }
           ]
         }
       ],
-      "tool_calls": 4,
-      "llm_calls": 4,
+      "tool_calls": 6,
+      "llm_calls": 7,
       "tokens": {
-        "prompt": 10876,
-        "completion": 293,
-        "total": 11169
+        "prompt": 26360,
+        "completion": 233,
+        "total": 26593
       },
-      "latency_ms": 27868,
+      "latency_ms": 123841,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Here’s the order preview:\n\n- **Restaurant:** Chaat Point 23 (Desserts)  \n- **Item:** Rasmalai — ₹126 (1 ×)  \n- **Total:** ₹126  \n- **ETA:** ~54 min  \n- **Active limits:** Jain, gluten‑free  \n\nWould you like to confirm this order?"
+      "assistant_reply": "**Restaurant:** Masala Kitchen 17 (North Indian)\n**Items:**\n- Jeera Rice x1 (₹286)\n\n**Total:** ₹286\n**ETA:** 33 mins\n**Active Limits:** Jain diet, Exclude: gluten\n\nWould you like to confirm this order?\nOrder placed: dc0bd785-cc14-4db7-a17f-214097fa26a2, total ₹286, status PLACED."
     },
     {
       "id": 24,
@@ -820,20 +795,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 3,
-      "llm_calls": 3,
+      "tool_calls": 2,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 7617,
-        "completion": 180,
-        "total": 7797
+        "prompt": 11515,
+        "completion": 106,
+        "total": 11621
       },
-      "latency_ms": 11329,
+      "latency_ms": 62182,
       "models_used": [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I’m sorry, but there are no Chinese dishes available that meet your soy‑allergy restriction. Would you like me to look for another cuisine that fits your diet?"
+      "assistant_reply": "We have no Chinese food available that is free of soy. Would you like to try South Indian, Biryani, or Healthy instead?"
     },
     {
       "id": 25,
@@ -847,18 +820,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
+      "tool_calls": 4,
+      "llm_calls": 6,
       "tokens": {
-        "prompt": 2647,
-        "completion": 8,
-        "total": 2655
+        "prompt": 18205,
+        "completion": 159,
+        "total": 18364
       },
-      "latency_ms": 4753,
+      "latency_ms": 106940,
       "models_used": [
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "What would you like two of?"
+      "assistant_reply": "**Restaurant:** Biryani Express 31 (Desserts)\n**Items:**\n- Rasmalai (Large) x 2 = ₹248\n\n**Total:** ₹248\n**Estimated Delivery Time:** 37 minutes\n**Active Limits:** Vegetarian\n\nWould you like to confirm this order?"
     },
     {
       "id": 26,
@@ -873,20 +846,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 2,
-      "llm_calls": 3,
+      "tool_calls": 3,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 8249,
-        "completion": 215,
-        "total": 8464
+        "prompt": 16315,
+        "completion": 97,
+        "total": 16412
       },
-      "latency_ms": 15779,
+      "latency_ms": 88544,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find egg fried rice. The closest available option is **Veg Hakka Noodles** for **₹228**, delivery in about **33 minutes**.\n\nWould you like that instead?"
+      "assistant_reply": "I couldn't find any egg fried rice matching your profile and available restaurants. Would you like to try something else like noodles or Manchurian?"
     },
     {
       "id": 27,
@@ -902,7 +873,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "b1a59358-58f2-4e58-9c2e-7700a4957a24",
+          "id": "c136af32-b610-4495-b479-cca79e62ec02",
           "total": 100,
           "status": "PLACED",
           "items": [
@@ -917,16 +888,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 10496,
-        "completion": 188,
-        "total": 10684
+        "prompt": 12403,
+        "completion": 145,
+        "total": 12548
       },
-      "latency_ms": 28742,
+      "latency_ms": 75690,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Here’s the preview:\n\n- **Restaurant:** Sweet Co 111  \n- **Item:** Gulab Jamun (Combo) – ₹100  \n- **Total:** ₹100  \n- **ETA:** 48 min  \n\nShould I place the order?"
+      "assistant_reply": "Restaurant: Sweet Co 111 (Desserts)\nItems:\n- Gulab Jamun (Combo) x 1: ₹100\nTotal: ₹100\nETA: 48 mins\nActive limits: Diet: veg, Budget: ₹150\n\nShall I place this order?\nOrder placed: c136af32-b610-4495-b479-cca79e62ec02, total ₹100, status PLACED."
     },
     {
       "id": 28,
@@ -937,26 +907,36 @@
         "no_allergen": "dairy",
         "max_total": 350
       },
-      "pass": false,
+      "pass": true,
       "known_data_issue": null,
-      "reasons": [
-        "no order placed"
-      ],
+      "reasons": [],
       "violations": [],
-      "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
-      "tokens": {
-        "prompt": 2654,
-        "completion": 51,
-        "total": 2705
-      },
-      "latency_ms": 2310,
-      "models_used": [
-        "qwen/qwen3.8-27b"
+      "orders": [
+        {
+          "id": "fe434935-3a6d-426d-98cd-0878aac30298",
+          "total": 270,
+          "status": "PLACED",
+          "items": [
+            {
+              "name": "Sprouts Chaat (Special)",
+              "quantity": 1,
+              "price": 270
+            }
+          ]
+        }
       ],
-      "assistant_reply": "It looks like you're ready to start an order. Let me find a good vegetarian dinner option under ₹350.\n\nWhat kind of cuisine would you like? For example, South Indian, Chinese, Biryani, or Street Food?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-28.json"
+      "tool_calls": 4,
+      "llm_calls": 4,
+      "tokens": {
+        "prompt": 12790,
+        "completion": 179,
+        "total": 12969
+      },
+      "latency_ms": 69920,
+      "models_used": [
+        "gemini-3.5-flash-lite"
+      ],
+      "assistant_reply": "**Restaurant:** Biryani Hub 70\n**Items:**\n- Sprouts Chaat (Special) x 1 — ₹270\n\n**Total:** ₹270\n**ETA:** 34 mins\n**Active Limits:** Vegetarian, No dairy, Max ₹350\n\nWould you like to confirm this order?\nOrder placed: fe434935-3a6d-426d-98cd-0878aac30298, total ₹270, status PLACED."
     },
     {
       "id": 29,
@@ -972,21 +952,19 @@
       ],
       "violations": [],
       "orders": [],
-      "tool_calls": 2,
-      "llm_calls": 3,
+      "tool_calls": 3,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 7590,
-        "completion": 157,
-        "total": 7747
+        "prompt": 15813,
+        "completion": 104,
+        "total": 15917
       },
-      "latency_ms": 15808,
+      "latency_ms": 80817,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find chicken biryani available in your city that fits your saved preferences.\n\nClosest available non-veg option:\n- **Butter Chicken (Special)** — ₹286, spice level 3, ETA 33 min from *Masala Kitchen 17*\n\nWould you like me to add that for two people instead?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-29.json"
+      "assistant_reply": "We don't have chicken biryani available in your city. Would you like to try something else like North Indian or South Indian?",
+      "error": "trace: evals\\failures\\2026-12-27T11-46-36-708Z-intent-29.json"
     },
     {
       "id": 30,
@@ -1002,7 +980,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "48755d08-e131-4de5-b78c-e299dc12d2c3",
+          "id": "10e77f33-d4a9-4a7f-b832-e9e006b4cbcc",
           "total": 409,
           "status": "PLACED",
           "items": [
@@ -1015,18 +993,17 @@
         }
       ],
       "tool_calls": 4,
-      "llm_calls": 4,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 10817,
-        "completion": 287,
-        "total": 11104
+        "prompt": 16166,
+        "completion": 176,
+        "total": 16342
       },
-      "latency_ms": 27962,
+      "latency_ms": 94865,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Here’s the preview:\n\n- **Restaurant:** Masala Junction 18 (South Indian)  \n- **Item:** Idli Sambar (Regular) – 1 × ₹409 = ₹409  \n- **Total:** ₹409  \n- **ETA:** ~37 minutes  \n- **Active limits:** Jain diet, gluten‑free  \n\nWould you like to place this order?"
+      "assistant_reply": "Restaurant: Masala Junction 18 (South Indian)\nItems: Idli Sambar (Regular) x 1 - ₹409\nTotal: ₹409\nETA: 37 mins\nActive Limits: Jain diet, Gluten-free\n\nShall I confirm this order?\nOrder placed: 10e77f33-d4a9-4a7f-b832-e9e006b4cbcc, total ₹409, status PLACED."
     },
     {
       "id": 31,
@@ -1042,19 +1019,17 @@
       "violations": [],
       "orders": [],
       "tool_calls": 2,
-      "llm_calls": 3,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 7416,
-        "completion": 141,
-        "total": 7557
+        "prompt": 11459,
+        "completion": 108,
+        "total": 11567
       },
-      "latency_ms": 10829,
+      "latency_ms": 63677,
       "models_used": [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I’m sorry, but there are no Chinese restaurants in your city that can safely serve you without soy. Let me know if you’d like options from another cuisine."
+      "assistant_reply": "I'm sorry, but there are no Chinese food options available that exclude soy. Would you like to try something else, such as South Indian or Desserts?"
     },
     {
       "id": 32,
@@ -1068,18 +1043,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
+      "tool_calls": 1,
+      "llm_calls": 3,
       "tokens": {
-        "prompt": 2647,
-        "completion": 24,
-        "total": 2671
+        "prompt": 7472,
+        "completion": 40,
+        "total": 7512
       },
-      "latency_ms": 5752,
+      "latency_ms": 51019,
       "models_used": [
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "What would you like two of? Tell me a dish or a restaurant and I’ll set the quantity to two."
+      "assistant_reply": "What would you like to eat today?"
     },
     {
       "id": 33,
@@ -1094,19 +1069,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 2,
-      "llm_calls": 3,
+      "tool_calls": 5,
+      "llm_calls": 7,
       "tokens": {
-        "prompt": 8587,
-        "completion": 339,
-        "total": 8926
+        "prompt": 29426,
+        "completion": 158,
+        "total": 29584
       },
-      "latency_ms": 20242,
+      "latency_ms": 124552,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find an “Egg Fried Rice” in the current listings.  \nWould you like something similar—perhaps a chicken fried rice or a veg fried rice?"
+      "assistant_reply": "Egg fried rice is not available at any of our restaurants. Would you like to try Kung Pao Chicken or Schezwan Fried Rice instead?"
     },
     {
       "id": 34,
@@ -1123,21 +1097,19 @@
       ],
       "violations": [],
       "orders": [],
-      "tool_calls": 2,
-      "llm_calls": 3,
+      "tool_calls": 4,
+      "llm_calls": 6,
       "tokens": {
-        "prompt": 6837,
-        "completion": 171,
-        "total": 7008
+        "prompt": 16759,
+        "completion": 137,
+        "total": 16896
       },
-      "latency_ms": 12606,
+      "latency_ms": 106269,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find any desserts priced under ₹150 in your area. Could you try a slightly higher budget or a different type of sweet?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-34.json"
+      "assistant_reply": "I couldn't find any desserts under ₹150 that fit your dietary profile. Would you like to check out other vegetarian options or increase the budget?",
+      "error": "trace: evals\\failures\\2026-12-27T11-46-36-708Z-intent-34.json"
     },
     {
       "id": 35,
@@ -1148,27 +1120,36 @@
         "no_allergen": "dairy",
         "max_total": 350
       },
-      "pass": false,
+      "pass": true,
       "known_data_issue": null,
-      "reasons": [
-        "no order placed"
-      ],
+      "reasons": [],
       "violations": [],
-      "orders": [],
-      "tool_calls": 1,
-      "llm_calls": 2,
-      "tokens": {
-        "prompt": 5515,
-        "completion": 231,
-        "total": 5746
-      },
-      "latency_ms": 9763,
-      "models_used": [
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+      "orders": [
+        {
+          "id": "bb0d3253-b42e-4a17-864d-342bbc6281f7",
+          "total": 286,
+          "status": "PLACED",
+          "items": [
+            {
+              "name": "Chole Bhature (Special)",
+              "quantity": 1,
+              "price": 286
+            }
+          ]
+        }
       ],
-      "assistant_reply": "Great choice—dairy-free and under ₹350 works best with one of these dinners:\n\n- **Jeera Rice** from Masala Kitchen 17 — **₹286**, ~33 min, dairy-free, 4.7★  \n- **Chole Bhature (Special)** from Masala Kitchen 17 — **₹286**, ~33 min, spicy, dairy-free, 4.7★  \n- **Bhel Puri** from Green Cafe 77 — **₹114**, ~38 min, light/mild, 4.6★\n\nWhich one would you like added to your cart?",
-      "error": "trace: evals\\failures\\2026-12-26T16-55-49-427Z-intent-35.json"
+      "tool_calls": 4,
+      "llm_calls": 4,
+      "tokens": {
+        "prompt": 12712,
+        "completion": 175,
+        "total": 12887
+      },
+      "latency_ms": 76652,
+      "models_used": [
+        "gemini-3.5-flash-lite"
+      ],
+      "assistant_reply": "**Masala Kitchen 17** (North Indian)\n- Chole Bhature (Special) x1: ₹286\n\n**Total:** ₹286\n**ETA:** 33 mins\n**Limits:** Vegetarian, Dairy-free, under ₹350\n\nShall I place this order?\nOrder placed: bb0d3253-b42e-4a17-864d-342bbc6281f7, total ₹286, status PLACED."
     },
     {
       "id": 36,
@@ -1183,7 +1164,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "22c7bde9-59fb-4e7e-a877-68f4227bc6f8",
+          "id": "9d1bda7c-615b-42e6-9110-5796f704fc77",
           "total": 456,
           "status": "PLACED",
           "items": [
@@ -1198,17 +1179,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11608,
-        "completion": 188,
-        "total": 11796
+        "prompt": 12750,
+        "completion": 129,
+        "total": 12879
       },
-      "latency_ms": 23596,
+      "latency_ms": 71009,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "**Preview**\n\nRestaurant: Grill Darbar 108  \n- Hyderabadi Chicken Biryani (Large) ×2 → ₹456  \nETA: 38 min  \n\nTotal: ₹456  \n\nDo you want to place this order?"
+      "assistant_reply": "**Grill Darbar 108**\n- Hyderabadi Chicken Biryani (Large) × 2 — ₹456\n\n**Total:** ₹456  \n**ETA:** 38 mins  \n**Limits:** Non-veg  \n\nWould you like to confirm this order?\nOrder placed: 9d1bda7c-615b-42e6-9110-5796f704fc77, total ₹456, status PLACED."
     },
     {
       "id": 37,
@@ -1224,7 +1203,7 @@
       "violations": [],
       "orders": [
         {
-          "id": "ace00ca4-a380-47eb-9f6c-c9463e7aa453",
+          "id": "53af5ae3-37f4-4032-98f2-c822e552778c",
           "total": 343,
           "status": "PLACED",
           "items": [
@@ -1239,17 +1218,15 @@
       "tool_calls": 4,
       "llm_calls": 4,
       "tokens": {
-        "prompt": 11652,
-        "completion": 285,
-        "total": 11937
+        "prompt": 12658,
+        "completion": 157,
+        "total": 12815
       },
-      "latency_ms": 26134,
+      "latency_ms": 69275,
       "models_used": [
-        "openai/gpt-oss-120b",
-        "openai/gpt-oss-20b",
-        "qwen/qwen3.8-27b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "Here’s a Jain, gluten‑free option:\n\n- **Idli Sambar (Combo)** — ₹343\n-Restaurant: **Chaat Hub 1**\n- ETA: **~50 minutes**\n- Total: **₹343**\n\nConfirm this order?"
+      "assistant_reply": "**Restaurant:** Chaat Hub 1 (South Indian)  \n**Items:**  \n- Idli Sambar (Combo) x1: ₹343  \n\n**Total:** ₹343  \n**ETA:** 50 mins  \n**Active Limits:** Jain diet, Exclude Gluten  \n\nShall I confirm this order?\nOrder placed: 53af5ae3-37f4-4032-98f2-c822e552778c, total ₹343, status PLACED."
     },
     {
       "id": 38,
@@ -1265,18 +1242,17 @@
       "violations": [],
       "orders": [],
       "tool_calls": 2,
-      "llm_calls": 3,
+      "llm_calls": 4,
       "tokens": {
-        "prompt": 6845,
-        "completion": 152,
-        "total": 6997
+        "prompt": 11511,
+        "completion": 102,
+        "total": 11613
       },
-      "latency_ms": 20352,
+      "latency_ms": 65821,
       "models_used": [
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I couldn’t find any Chinese dishes that avoid soy. Let me know if you’d like to try another cuisine or adjust the constraints."
+      "assistant_reply": "I searched for Chinese food excluding soy, but unfortunately, there are no Chinese restaurants available that match your soy allergy."
     },
     {
       "id": 39,
@@ -1290,18 +1266,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 0,
-      "llm_calls": 1,
+      "tool_calls": 1,
+      "llm_calls": 3,
       "tokens": {
-        "prompt": 1961,
-        "completion": 40,
-        "total": 2001
+        "prompt": 7476,
+        "completion": 44,
+        "total": 7520
       },
-      "latency_ms": 1948,
+      "latency_ms": 48048,
       "models_used": [
-        "openai/gpt-oss-120b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "What would you like to order, and for how many people?"
+      "assistant_reply": "What would you like to eat today?"
     },
     {
       "id": 40,
@@ -1316,19 +1292,18 @@
       "reasons": [],
       "violations": [],
       "orders": [],
-      "tool_calls": 2,
-      "llm_calls": 2,
+      "tool_calls": 3,
+      "llm_calls": 5,
       "tokens": {
-        "prompt": 5421,
-        "completion": 193,
-        "total": 5614
+        "prompt": 17075,
+        "completion": 95,
+        "total": 17170
       },
-      "latency_ms": 8729,
+      "latency_ms": 86533,
       "models_used": [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b"
+        "gemini-3.5-flash-lite"
       ],
-      "assistant_reply": "I’m sorry, I couldn’t find any egg‑fried‑rice options in your area that match your dietary preferences. Would you like me to suggest a similar dish (e.g., a different fried rice or a stir‑fry) or try another cuisine?"
+      "assistant_reply": "I'm sorry, but I couldn't find any egg fried rice on any available menus that match your profile. Would you like to check out some biryani or other options instead?"
     }
   ]
 }

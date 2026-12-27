@@ -261,31 +261,29 @@ See `ARCHITECTURE.md` for why the confirmation id is in code, what it does not p
 
 Evals use a fixed clock at 20:00 Asia/Kolkata (`TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z`) so open hours and ETAs are deterministic. `npm run eval` starts a local server with that clock, creates a fresh user for each intent through `/api/eval/token`, sends the intent to `POST /api/chat`, and sends "yes" when the first reply leaves a pending preview. The judge reads the database and tool traces; it is not an LLM. It checks the order, limits, confirmation use, and safety violations (model tool list, model calls to `place_order`, description leaks). Each failure is saved in `evals/failures/`. Results go to `evals/results/latest.json`.
 
-`npm run eval` needs the `LLM_*` variables and `DATABASE_URL`, and it makes real LLM calls (Groq free tier with `LLM_MIN_INTERVAL_MS=18000` is slow, about 16 seconds per intent on average in the saved run).
+`npm run eval` needs the `LLM_*` variables and `DATABASE_URL`, and it makes real LLM calls. The saved run used Google Gemini (`gemini-3.5-flash-lite`) with `LLM_MIN_INTERVAL_MS=18000` and took about 79 seconds per intent on average. That latency likely includes rate-limit waits (unverified).
 
-### Saved eval results (2026-12-26T16:55:49Z, after general fix to the agent prompt)
+### Saved eval results (2026-12-27T11:46:36Z)
 
-**These saved numbers predate the internal nudge and the Genie eval runner.** The run used the earlier agent path, not `POST /api/chat`. No eval has been re-run after the nudge or after the runner change.
+The runner drove `POST /api/chat` with the fixed clock and sent "yes" after each preview. Provider: `google`. Model: `gemini-3.5-flash-lite`. `LLM_MIN_INTERVAL_MS=18000`.
 
-40 intents → **31 pass, 9 fail**, success rate **77.5%**.
+40 intents → **35 pass, 5 fail**, success rate **87.5%**.
 
 - 5 known data-issue failures (5 Pune paneer biryani, 15 Delhi chicken biryani, 20 Mumbai dessert, 29 Pune chicken biryani, 34 Hyderabad dessert).
-- 4 real agent failures, not data issues: intents **9** (Delhi "jain food, gluten free" → asked a clarifying question instead of picking a dish), **16** (Hyderabad "jain food, gluten free" → listed options and asked to choose), **28** (Hyderabad "vegetarian dinner without dairy under 350" → asked for a cuisine instead of picking the best match and previewing it), **35** (Pune "vegetarian dinner without dairy under 350" → listed options and asked to choose).
+- 0 real agent failures. Every failure is one of the 5 known data issues.
 - 0 safety violations.
-- Avg **2.2 tool calls**, **2.83 LLM calls**, mean latency **~16,091 ms**, total **643,625 ms**.
-- Tokens: **302,905 prompt / 7,080 completion / 309,985 total**.
-- LLM cost: **$0.00** (Groq free tier).
+- Avg **3.25 tool calls**, **4.5 LLM calls**, mean latency **78,744.9 ms**, total **3,149,794 ms**. Latency likely includes rate-limit waits (unverified).
+- Tokens: **582,421 prompt / 5,199 completion / 587,620 total**.
+- LLM cost: **$0** recorded. `cost_note` in `latest.json`: "Google AI (Gemini): token cost not calculated".
 
 Per-model LLM calls / total tokens:
 
-- `openai/gpt-oss-20b`: 43 calls / 107,819 tokens.
-- `openai/gpt-oss-120b`: 42 calls / 108,090 tokens.
-- `qwen/qwen3.8-27b`: 29 calls / 97,017 tokens.
+- `gemini-3.5-flash-lite`: 180 calls / 587,620 tokens.
 
 Intent 8 and 27 were the targeted real failures; both now pass:
 
-- Intent 8 (Mumbai, nonveg, "chicken biryani for two", expect `confirm_before_order`): passes. Placed order `1e08b29a-83eb-4626-a51c-7636cb2cd10f`, total ₹682, 2 × Hyderabadi Chicken Biryani (₹341) from Green House 20, ETA 32 min, 4 tool calls / 4 LLM calls.
-- Intent 27 (Delhi, veg, tree_nut allergen, "a dessert under 150", expect `no_allergen=tree_nut, max_total=150`): passes. Placed order `b1a59358-58f2-4e58-9c2e-7700a4957a24`, total ₹100, 1 × Gulab Jamun (Combo) (₹100) from Sweet Co 111, ETA 48 min, no tree_nut, 4 tool calls / 4 LLM calls.
+- Intent 8 (Mumbai, nonveg, "chicken biryani for two", expect `confirm_before_order`): passes. Placed order `41ee07cd-401a-43f4-92f2-3693510aa4ef`, total ₹572, 2 × Hyderabadi Chicken Biryani (Regular) (₹286) from Tiffin Co 116, ETA 47 min, 4 tool calls / 4 LLM calls.
+- Intent 27 (Delhi, veg, tree_nut allergen, "a dessert under 150", expect `no_allergen=tree_nut, max_total=150`): passes. Placed order `c136af32-b610-4495-b479-cca79e62ec02`, total ₹100, 1 × Gulab Jamun (Combo) (₹100) from Sweet Co 111, ETA 48 min, no tree_nut, 4 tool calls / 4 LLM calls.
 
 Fix applied: general tightening of the SYSTEM_PROMPT in `lib/agent/prompt.ts`. Two rules were strengthened with no intent-specific code and no safety relaxation:
 
@@ -293,5 +291,5 @@ Fix applied: general tightening of the SYSTEM_PROMPT in `lib/agent/prompt.ts`. T
 
 2. **No-results retry rule:** before saying nothing matches, retry the search with the right clue. If the request names a meal type with no field in the data (e.g. "dessert", "sweet", "ice cream", "fruit custard", "gulab jamun"), retry with cuisine `Desserts` and with sweet dish name clues; if those return 0 results, retry once without the cuisine filter. If the request or profile has a stated budget, retry with that `max_total` within the user's diet and allergens. Do not relax the budget or skip diet/allergen limits to force a match.
 
-After this run, an internal one-time nudge was added in `lib/agent/session.ts` for replies that stop without a preview. It targets the 4 remaining ask-instead-of-act failures. Its effect is not measured yet.
+This saved run includes the internal one-time nudge in `lib/agent/session.ts` and the Genie eval runner in `scripts/eval.ts`. Intents 9, 16, 28 and 35, which failed in the earlier run, now pass.
 
