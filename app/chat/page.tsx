@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ChatEvent } from '@/lib/genie/chat';
@@ -320,7 +319,6 @@ export default function ChatPage() {
         <div className="chat-head">
           <strong>Twiggy Genie</strong>
           <div className="row">
-            <Link href="/profile">Profile</Link>
             <button
               type="button"
               className="secondary"
@@ -359,7 +357,9 @@ export default function ChatPage() {
               )}
               {m.text && (m.role === 'assistant' ? renderMarkdown(m.text) : m.text)}
               {m.role === 'assistant' && !m.text && busy && i === messages.length - 1 && (
-                <span className="muted">Genie is working...</span>
+                <span className="working" role="status">
+                  Genie is working...
+                </span>
               )}
             </div>
           ))}
@@ -433,7 +433,7 @@ export default function ChatPage() {
       </main>
 
       <aside className={drawerOpen ? 'sidebar' : 'sidebar closed'}>
-        <button type="button" className="drawer-toggle secondary" onClick={() => setDrawerOpen((v) => !v)}>
+        <button type="button" className="drawer-toggle" onClick={() => setDrawerOpen((v) => !v)}>
           {drawerOpen ? 'Hide cart ▾' : `Cart (${cart?.items.length ?? 0}) ▴`}
         </button>
 

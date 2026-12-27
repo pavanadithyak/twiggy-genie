@@ -97,8 +97,8 @@ export default function ProfilePage() {
   return (
     <main className="page">
       <div className="card">
-        <div className="chat-head" style={{ padding: 0, border: 0, marginBottom: 12 }}>
-          <h1 style={{ margin: 0 }}>Profile</h1>
+        <div className="page-head">
+          <h1>Profile</h1>
           <Link href="/chat">Back to chat</Link>
         </div>
         <form onSubmit={onSubmit}>
@@ -160,8 +160,16 @@ export default function ProfilePage() {
               Log out
             </button>
           </div>
-          {error && <p className="error">{error}</p>}
-          {message && <p className="muted">{message}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {message && (
+            <p className="muted" role="status">
+              {message}
+            </p>
+          )}
         </form>
       </div>
     </main>

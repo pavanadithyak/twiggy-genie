@@ -115,7 +115,7 @@ export default function SignupPage() {
             </button>
             <Link href="/login">I already have an account</Link>
           </div>
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
         </form>
       </div>
     </main>

@@ -61,7 +61,7 @@ export default function LoginPage() {
             <Link href="/signup">Create an account</Link>
           </div>
           {error && (
-            <p className="error">
+            <p className="error" role="alert">
               {error}
               {emailNotFound && (
                 <>
