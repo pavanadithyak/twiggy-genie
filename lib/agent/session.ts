@@ -42,6 +42,12 @@ export type PlaceOutcome = {
   trace?: ToolTrace;
 };
 
+export type UsualBuildResult = {
+  ok: boolean;
+  preview: Record<string, unknown> | null;
+  message: string;
+};
+
 // The LLM-facing schema is slightly looser than the server schema: optional
 // fields accept null and strings have no minLength. The server still validates
 // every call strictly after we prune nulls and empty strings.
@@ -309,6 +315,102 @@ export class AgentSession {
       // Any cart edit invalidates a previous preview.
       this.pendingConfirmationId = null;
     }
+  }
+
+  // App code, not the model, rebuilds "your usual" through the same MCP tools,
+  // so the same policy checks run. It only builds a preview and waits for a yes.
+  async rebuildUsual(items: { dish_id: string; quantity: number }[]): Promise<UsualBuildResult> {
+    this.pendingConfirmationId = null;
+    if (items.length === 0) return { ok: false, preview: null, message: 'There are no past order items to rebuild.' };
+
+    const callApp = async (
+      name: string,
+      args: Record<string, unknown>,
+    ): Promise<{ isError: boolean; structured: Record<string, unknown> }> => {
+      const started = Date.now();
+      try {
+        const raw = await this.client.callTool({ name, arguments: args });
+        const structured = toolStructured(raw);
+        const trace: ToolTrace = {
+          name,
+          arguments: args,
+          ok: !raw.isError,
+          source: 'app',
+          durationMs: Date.now() - started,
+          result: compactToolResult(name, raw),
+        };
+        this.recordTrace(trace);
+        return { isError: raw.isError === true, structured };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.recordTrace({
+          name,
+          arguments: args,
+          ok: false,
+          source: 'app',
+          durationMs: Date.now() - started,
+          result: { ok: false, code: 'TOOL_ERROR', message },
+          error: message,
+        });
+        return { isError: true, structured: { ok: false, code: 'TOOL_ERROR', message } };
+      }
+    };
+
+    const failureMessage = (structured: Record<string, unknown>, fallback: string): string =>
+      typeof structured.message === 'string' && structured.message ? structured.message : fallback;
+
+    // Clear the current cart first so the cart holds only the usual order.
+    const cartRes = await callApp('view_cart', {});
+    const cart =
+      cartRes.structured.ok === true && cartRes.structured.cart && typeof cartRes.structured.cart === 'object'
+        ? (cartRes.structured.cart as Record<string, unknown>)
+        : null;
+    const existing = cart && Array.isArray(cart.items) ? (cart.items as Record<string, unknown>[]) : [];
+    for (const item of existing) {
+      const dishId = typeof item.dish_id === 'string' ? item.dish_id : '';
+      if (!dishId) continue;
+      await callApp('add_to_cart', { dish_id: dishId, quantity: 0, mode: 'set' });
+    }
+
+    // Add each usual item through add_to_cart, so diet, allergen, budget, ETA and
+    // closed-restaurant checks all run again against the current profile.
+    for (const item of items) {
+      const res = await callApp('add_to_cart', {
+        dish_id: item.dish_id,
+        quantity: item.quantity,
+        mode: 'add',
+      });
+      if (res.isError || res.structured.ok !== true) {
+        return {
+          ok: false,
+          preview: null,
+          message: failureMessage(res.structured, 'The usual order is blocked by the current limits.'),
+        };
+      }
+    }
+
+    // Preview, and confirm the above-₹2,000 step once if the service asks.
+    let preview = await callApp('preview_order', {});
+    if (
+      preview.structured.ok !== true &&
+      preview.structured.requires_reconfirmation === true &&
+      typeof preview.structured.total === 'number'
+    ) {
+      preview = await callApp('preview_order', { acknowledged_total: preview.structured.total });
+    }
+    if (preview.isError || preview.structured.ok !== true) {
+      return {
+        ok: false,
+        preview: null,
+        message: failureMessage(preview.structured, 'The usual order could not be previewed.'),
+      };
+    }
+    const confirmationId = preview.structured.confirmation_id;
+    if (typeof confirmationId !== 'string' || !confirmationId) {
+      return { ok: false, preview: null, message: 'The usual order preview returned no confirmation.' };
+    }
+    this.pendingConfirmationId = confirmationId;
+    return { ok: true, preview: preview.structured, message: '' };
   }
 
   // App code, not the model, places the order after the user says an explicit yes.

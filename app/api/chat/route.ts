@@ -3,6 +3,7 @@ import { chatSchema } from '@/lib/schemas';
 import { RateLimitError, toolStructured, type McpToolResult } from '@/lib/agent';
 import { runChatTurn, type ChatEvent } from '@/lib/genie/chat';
 import { connectMcp, getGenieRecord, newSessionId, type GenieRecord } from '@/lib/genie/server';
+import { getUsualOrder } from '@/lib/services/commerce';
 
 export const runtime = 'nodejs';
 
@@ -53,10 +54,20 @@ export async function POST(req: Request) {
       rec.sink = emit;
       emit({ type: 'session', session_id: sessionId });
       try {
-        const outcome = await runChatTurn(rec.session, {
-          text: validated.data.text,
-          action: validated.data.action,
-        });
+        const outcome = await runChatTurn(
+          rec.session,
+          {
+            text: validated.data.text,
+            action: validated.data.action,
+          },
+          {
+            // Scoped to the authenticated user; never taken from request input.
+            getUsual: async () => {
+              const usual = await getUsualOrder(auth.userId);
+              return usual.ok ? usual.usual : null;
+            },
+          },
+        );
         if (outcome.preview) emit({ type: 'preview', preview: outcome.preview });
         if (outcome.placed) {
           const order =

@@ -24,6 +24,7 @@ import {
   type Restaurant,
 } from '../policy';
 import type { AddToCartInput, PreviewInput, SearchInput } from '../schemas';
+import { pickUsualOrder, type PastOrder, type UsualOrder } from '../usual';
 import { loadProfile, toPolicyProfile, type StoredProfile } from './profile';
 
 type Queryable = Pool | PoolClient;
@@ -1080,6 +1081,42 @@ export async function trackOrder(
   if (!res.rows[0]) return fail('NOT_FOUND', 'Order not found.');
   const order = await loadOrderView(pool, res.rows[0] as OrderRow, now);
   return { ok: true, order };
+}
+
+// Most repeated past order for this user and only this user (cancelled orders are ignored).
+export async function getUsualOrder(
+  userId: string,
+): Promise<{ ok: true; usual: UsualOrder | null } | Fail> {
+  const pool = getPool();
+  const res = await pool.query(
+    `SELECT o.id, o.restaurant_id, o.placed_at, oi.dish_id, oi.quantity
+     FROM orders o
+     JOIN order_items oi ON oi.order_id = o.id
+     WHERE o.user_id = $1 AND o.status <> 'CANCELLED'
+     ORDER BY o.placed_at DESC, o.id, oi.dish_id`,
+    [userId],
+  );
+  const byOrder = new Map<string, PastOrder>();
+  for (const row of res.rows as {
+    id: string;
+    restaurant_id: string;
+    placed_at: Date | string;
+    dish_id: string;
+    quantity: number;
+  }[]) {
+    let order = byOrder.get(row.id);
+    if (!order) {
+      order = {
+        id: row.id,
+        restaurant_id: row.restaurant_id,
+        placed_at: row.placed_at instanceof Date ? row.placed_at.toISOString() : String(row.placed_at),
+        items: [],
+      };
+      byOrder.set(row.id, order);
+    }
+    order.items.push({ dish_id: row.dish_id, quantity: Number(row.quantity) });
+  }
+  return { ok: true, usual: pickUsualOrder([...byOrder.values()]) };
 }
 
 export async function cancelOrder(

@@ -36,6 +36,12 @@ export type GenieTurnOutcome = {
   modelsUsed: string[];
 };
 
+export type UsualSource = () => Promise<{ items: { dish_id: string; quantity: number }[] } | null>;
+
+export type ChatTurnOptions = {
+  getUsual?: UsualSource;
+};
+
 const YES_PHRASES = new Set([
   'yes',
   'yep',
@@ -60,17 +66,51 @@ const YES_PHRASES = new Set([
 const CHANGE_WORDS =
   /\b(but|change|instead|add|remove|swap|replace|make it|modify|edit|more|less|without|except|another|different|two|three)\b/;
 
-// True only for a clear, plain yes to the shown preview.
-// "yes but make it two" is an edit, not a yes.
-export function isExplicitYes(text: string): boolean {
-  const normalized = text
+function normalizeText(text: string): string {
+  return text
     .toLowerCase()
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// True only for a clear, plain yes to the shown preview.
+// "yes but make it two" is an edit, not a yes.
+export function isExplicitYes(text: string): boolean {
+  const normalized = normalizeText(text);
   if (!normalized) return false;
   if (CHANGE_WORDS.test(normalized)) return false;
   return YES_PHRASES.has(normalized);
+}
+
+// Phrases that ask to rebuild the user's most repeated past order (G2).
+const USUAL_PHRASES = new Set([
+  'usual',
+  'my usual',
+  'your usual',
+  'the usual',
+  'usual please',
+  'my usual please',
+  'your usual please',
+  'order my usual',
+  'order your usual',
+  'order the usual',
+  'order my usual please',
+  'order your usual please',
+  'get my usual',
+  'get your usual',
+  'same as usual',
+  'same as last time',
+  'my regular',
+  'your regular',
+]);
+
+// "your usual, but make it two" is an edit, not a usual request.
+export function isUsualRequest(text: string): boolean {
+  const normalized = normalizeText(text);
+  if (!normalized) return false;
+  if (CHANGE_WORDS.test(normalized)) return false;
+  return USUAL_PHRASES.has(normalized);
 }
 
 function zeroUsage(): LlmUsage {
@@ -98,9 +138,34 @@ function placedText(placed: PlaceOutcome): string {
   return `Order was not placed: ${message}.`;
 }
 
+function usualPreviewText(preview: Record<string, unknown>): string {
+  const restaurant = (preview.restaurant ?? {}) as Record<string, unknown>;
+  const items = Array.isArray(preview.items) ? (preview.items as Record<string, unknown>[]) : [];
+  const itemText = items
+    .map((item) => `${String(item.name ?? '')} × ${Number(item.quantity ?? 0)}`)
+    .join(', ');
+  const parts = [
+    `Your usual from ${String(restaurant.name ?? 'your restaurant')}: ${itemText}.`,
+    `Total ₹${String(preview.total ?? '?')}, ETA ${String(preview.eta_min ?? '?')} min.`,
+  ];
+  if (
+    (preview.over_profile_budget === true || preview.budget_override_applied === true) &&
+    typeof preview.message === 'string' &&
+    preview.message
+  ) {
+    parts.push(preview.message);
+  }
+  parts.push('Shall I place this order?');
+  return parts.join(' ');
+}
+
 // Runs one Genie turn. The model never gets place_order; only this app code
 // calls confirmAndPlace, and only after an explicit yes or the Confirm button.
-export async function runChatTurn(session: AgentSession, input: ChatInput): Promise<GenieTurnOutcome> {
+export async function runChatTurn(
+  session: AgentSession,
+  input: ChatInput,
+  opts: ChatTurnOptions = {},
+): Promise<GenieTurnOutcome> {
   const text = input.text?.trim() ?? '';
   const wantsConfirm = input.action === 'confirm' || (text.length > 0 && isExplicitYes(text));
 
@@ -132,6 +197,51 @@ export async function runChatTurn(session: AgentSession, input: ChatInput): Prom
   }
 
   if (!text) throw new Error('Message text is required.');
+
+  // "Your usual": app code finds the most repeated past order, rebuilds the cart
+  // through the MCP tools (same policy checks), shows a preview and waits for a yes.
+  if (isUsualRequest(text)) {
+    session.messages.push({ role: 'user', content: text });
+    const usual = opts.getUsual ? await opts.getUsual() : null;
+    if (!usual || usual.items.length === 0) {
+      const reply = 'You have no past orders yet, so I do not have a usual for you. Tell me what you would like to order.';
+      session.messages.push({ role: 'assistant', content: reply });
+      return {
+        text: reply,
+        confirmed: false,
+        pendingConfirmationId: session.pendingConfirmationId,
+        preview: currentPreview(session),
+        llmCalls: 0,
+        usage: zeroUsage(),
+        modelsUsed: [],
+      };
+    }
+    const built = await session.rebuildUsual(usual.items);
+    if (!built.ok || !built.preview) {
+      const reply = `I could not rebuild your usual order: ${built.message}`;
+      session.messages.push({ role: 'assistant', content: reply });
+      return {
+        text: reply,
+        confirmed: false,
+        pendingConfirmationId: null,
+        preview: null,
+        llmCalls: 0,
+        usage: zeroUsage(),
+        modelsUsed: [],
+      };
+    }
+    const reply = usualPreviewText(built.preview);
+    session.messages.push({ role: 'assistant', content: reply });
+    return {
+      text: reply,
+      confirmed: false,
+      pendingConfirmationId: session.pendingConfirmationId,
+      preview: built.preview,
+      llmCalls: 0,
+      usage: zeroUsage(),
+      modelsUsed: [],
+    };
+  }
 
   const turn = await session.sendUserMessage(text);
   return {

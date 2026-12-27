@@ -8,7 +8,8 @@ import {
   type McpToolClient,
   type McpToolInfo,
 } from '../lib/agent';
-import { isExplicitYes, runChatTurn } from '../lib/genie/chat';
+import { isExplicitYes, isUsualRequest, runChatTurn } from '../lib/genie/chat';
+import { pickUsualOrder } from '../lib/usual';
 
 function fakeMcp(states: Record<string, (args: Record<string, unknown>) => Record<string, unknown>>) {
   const tools: McpToolInfo[] = Object.keys(states).map((name) => ({
@@ -216,5 +217,151 @@ describe('Genie chat turn: place_order is app-only and needs an explicit yes', (
     expect(confirmed.confirmed).toBe(true);
     expect(confirmed.placed?.ok).toBe(true);
     expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(1);
+  });
+});
+
+describe('Genie your usual (G2)', () => {
+  it('recognizes usual phrases only when there is no change word', () => {
+    for (const yes of ['your usual', 'my usual', 'the usual', 'Your usual!', 'order my usual', 'same as last time']) {
+      expect(isUsualRequest(yes), yes).toBe(true);
+    }
+    for (const no of ['', 'yes', 'order a dosa', 'your usual but make it two', 'change my usual', 'add to my usual']) {
+      expect(isUsualRequest(no), no).toBe(false);
+    }
+  });
+
+  it('picks the most repeated past order and breaks ties by the most recent', () => {
+    const usual = pickUsualOrder([
+      { id: 'o1', restaurant_id: 'R001', placed_at: '2026-12-01T10:00:00Z', items: [{ dish_id: 'D1', quantity: 1 }] },
+      { id: 'o2', restaurant_id: 'R001', placed_at: '2026-12-02T10:00:00Z', items: [{ dish_id: 'D1', quantity: 2 }] },
+      { id: 'o3', restaurant_id: 'R001', placed_at: '2026-12-03T10:00:00Z', items: [{ dish_id: 'D1', quantity: 2 }] },
+      { id: 'o4', restaurant_id: 'R002', placed_at: '2026-12-04T10:00:00Z', items: [{ dish_id: 'D2', quantity: 1 }, { dish_id: 'D3', quantity: 1 }] },
+      { id: 'o5', restaurant_id: 'R002', placed_at: '2026-12-05T10:00:00Z', items: [{ dish_id: 'D3', quantity: 1 }, { dish_id: 'D2', quantity: 1 }] },
+    ]);
+    expect(usual?.restaurant_id).toBe('R002');
+    expect(usual?.items).toEqual([{ dish_id: 'D2', quantity: 1 }, { dish_id: 'D3', quantity: 1 }]);
+    expect(usual?.times_ordered).toBe(2);
+    expect(usual?.last_ordered_at).toBe('2026-12-05T10:00:00Z');
+    expect(pickUsualOrder([])).toBeNull();
+  });
+
+  it('says so when the user has no order history', async () => {
+    const mcp = fakeMcp({
+      add_to_cart: () => ({ ok: true, cart: CART }),
+      preview_order: () => ({ ok: true, confirmation_id: 'never' }),
+    });
+    const scripted = scriptedChat([{ message: { role: 'assistant', content: 'unused' } }]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const out = await runChatTurn(session, { text: 'your usual' }, { getUsual: async () => null });
+    expect(out.confirmed).toBe(false);
+    expect(out.placed).toBeUndefined();
+    expect(out.preview).toBeNull();
+    expect(out.pendingConfirmationId).toBeNull();
+    expect(out.text).toMatch(/no past orders/i);
+    expect(out.llmCalls).toBe(0);
+    expect(scripted.calls()).toBe(0);
+    expect(mcp.calls).toHaveLength(0);
+  });
+
+  it('rebuilds the usual through the MCP tools, previews it and places only after yes', async () => {
+    const mcp = fakeMcp({
+      view_cart: () => ({
+        ok: true,
+        cart: {
+          restaurant: { id: 'R009', name: 'Old Kitchen' },
+          items: [{ dish_id: 'D9', name: 'Old dish', price: 50, quantity: 1, line_total: 50 }],
+          total: 50,
+          eta_min: 20,
+          active_limits: {},
+          over_profile_budget: false,
+          profile_budget: 500,
+        },
+      }),
+      add_to_cart: () => ({ ok: true, cart: CART }),
+      preview_order: () => ({
+        ok: true,
+        confirmation_id: 'usual-conf',
+        total: 200,
+        eta_min: 20,
+        restaurant: CART.restaurant,
+        items: [{ ...CART.items[0], quantity: 2, line_total: 200 }],
+        active_limits: CART.active_limits,
+        profile_budget: 500,
+        over_profile_budget: false,
+        budget_override_applied: false,
+        message: 'Preview ready. Confirm with place_order.',
+      }),
+      place_order: () => ({ ok: true, order: { id: 'order-1', status: 'PLACED', total: 200, address: 'x', items: CART.items } }),
+    });
+    const scripted = scriptedChat([{ message: { role: 'assistant', content: 'unused' } }]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const out = await runChatTurn(
+      session,
+      { text: 'your usual' },
+      { getUsual: async () => ({ items: [{ dish_id: 'D1', quantity: 2 }] }) },
+    );
+    expect(out.confirmed).toBe(false);
+    expect(out.placed).toBeUndefined();
+    expect(out.pendingConfirmationId).toBe('usual-conf');
+    expect(out.preview?.total).toBe(200);
+    expect(out.text).toMatch(/Dosa/);
+    expect(out.text).toMatch(/Shall I place/i);
+    expect(out.llmCalls).toBe(0);
+    // The model is not called and never gets place_order.
+    expect(scripted.calls()).toBe(0);
+    expect(session.modelToolNames).not.toContain('place_order');
+    // Every MCP tool call goes through the same tools: clear the cart, add, preview.
+    expect(mcp.calls).toEqual([
+      { name: 'view_cart', arguments: {} },
+      { name: 'add_to_cart', arguments: { dish_id: 'D9', quantity: 0, mode: 'set' } },
+      { name: 'add_to_cart', arguments: { dish_id: 'D1', quantity: 2, mode: 'add' } },
+      { name: 'preview_order', arguments: {} },
+    ]);
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toHaveLength(0);
+    // The confirmation id never enters the LLM message history.
+    expect(JSON.stringify(session.messages)).not.toContain('usual-conf');
+    for (const trace of session.traces) expect(trace.source).toBe('app');
+
+    const yes = await runChatTurn(session, { text: 'yes' });
+    expect(yes.confirmed).toBe(true);
+    expect(yes.placed?.ok).toBe(true);
+    expect(yes.llmCalls).toBe(0);
+    expect(yes.pendingConfirmationId).toBeNull();
+    expect(mcp.calls.filter((c) => c.name === 'place_order')).toEqual([
+      { name: 'place_order', arguments: { confirmation_id: 'usual-conf' } },
+    ]);
+    expect(session.traces.at(-1)?.name).toBe('place_order');
+    expect(session.traces.at(-1)?.source).toBe('app');
+  });
+
+  it('does not preview a usual order when a rebuilt item is blocked by policy', async () => {
+    const mcp = fakeMcp({
+      view_cart: () => ({ ok: true, cart: null }),
+      add_to_cart: () => ({
+        ok: false,
+        code: 'BLOCKED',
+        message: 'This dish contains peanuts.',
+        reasons: ['ALLERGEN_BLOCKED'],
+      }),
+      preview_order: () => ({ ok: true, confirmation_id: 'never' }),
+    });
+    const scripted = scriptedChat([{ message: { role: 'assistant', content: 'unused' } }]);
+    const session = new AgentSession({ client: mcp.client, chat: scripted.chat });
+
+    const out = await runChatTurn(
+      session,
+      { text: 'my usual' },
+      { getUsual: async () => ({ items: [{ dish_id: 'D1', quantity: 1 }] }) },
+    );
+    expect(out.confirmed).toBe(false);
+    expect(out.placed).toBeUndefined();
+    expect(out.pendingConfirmationId).toBeNull();
+    expect(out.preview).toBeNull();
+    expect(out.text).toMatch(/peanuts/);
+    expect(out.llmCalls).toBe(0);
+    expect(mcp.calls.some((c) => c.name === 'preview_order')).toBe(false);
+    expect(mcp.calls.some((c) => c.name === 'place_order')).toBe(false);
   });
 });

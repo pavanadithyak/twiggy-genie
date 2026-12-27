@@ -282,7 +282,7 @@ export default function ChatPage() {
               <h1>What are you craving?</h1>
               <p className="muted">I follow your diet, allergies and budget. Nothing is ordered until you say yes.</p>
               <div className="row chips">
-                {['Spicy veg under ₹300', 'Chicken biryani for two', 'A dessert under 150'].map((idea) => (
+                {['Your usual', 'Spicy veg under ₹300', 'Chicken biryani for two', 'A dessert under 150'].map((idea) => (
                   <button key={idea} type="button" className="secondary" disabled={busy} onClick={() => send({ text: idea })}>
                     {idea}
                   </button>
