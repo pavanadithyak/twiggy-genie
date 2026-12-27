@@ -4,7 +4,7 @@ Food ordering for Twiggy (6 Indian cities). This repo has:
 
 - **Commerce API** (Next.js route handlers) with profile, cart, preview, place, track, cancel.
 - **Remote MCP server** at `/mcp` with 8 typed tools, bearer auth, and server-side safety checks (`lib/policy.ts`).
-- **Genie web chat** (added in a later step) that uses the same MCP tools.
+- **Genie web chat** at `/chat` that uses the same MCP tools.
 
 The database holds 120 restaurants and 3000 dishes from the Twiggy dataset.
 
@@ -19,19 +19,21 @@ Copy `.env.example` to `.env` for local work, and set the same names in Vercel.
 | `TWIGGY_FIXED_NOW` | No | ISO time that freezes the local server clock. Evals and demos use `2026-01-01T14:30:00Z` (20:00 Asia/Kolkata). Order status also uses this clock, so tracking stays at the derived status while it is set. **Ignored on Vercel** (`VERCEL` env is set there), which always uses the real clock. |
 | `EVAL_TOKEN_RATE_LIMIT` | No | Max `POST /api/eval/token` requests per client IP per window. Default `120`. |
 | `EVAL_TOKEN_RATE_WINDOW_SECONDS` | No | Rate-limit window in seconds. Default `60`. |
-| `LLM_PROVIDER` | Yes for evals/chat | LLM provider: `groq` (default) or `google`. `google` uses Gemini's OpenAI-compatible endpoint at `https://generativelanguage.googleapis.com/v1beta/openai/`. |
-| `LLM_API_KEY` | Yes for evals/chat | LLM API key. Never commit it. |
-| `LLM_MODEL` | Yes for evals/chat | Tool-calling model. For Groq use `openai/gpt-oss-20b`. For Google use the Gemini model name, for example `gemini-2.5-flash`. |
+| `LLM_PROVIDER` | Yes for evals and `/chat` | LLM provider: `groq` (default) or `google`. `google` uses Gemini's OpenAI-compatible endpoint at `https://generativelanguage.googleapis.com/v1beta/openai/`. |
+| `LLM_API_KEY` | Yes for evals and `/chat` | LLM API key. Never commit it. |
+| `LLM_MODEL` | Yes for evals and `/chat` | Tool-calling model. For Groq use `openai/gpt-oss-20b`. For Google use the Gemini model name, for example `gemini-2.5-flash`. |
 | `LLM_FALLBACK_MODELS` | No | Groq only: comma-separated models to rotate to when a free-tier model hits its rate limit. For Groq: `openai/gpt-oss-120b,qwen/qwen3.8-27b`. Google uses `LLM_MODEL` only. |
 | `LLM_MIN_INTERVAL_MS` | No | Minimum milliseconds between calls per model. Default `18000` for Groq to stay near the free-tier token limit, `0` for other providers. |
 
 Never commit `.env`. Only `.env.example` is tracked.
 
+`/chat` and `npm run eval` both need the four `LLM_*` values (`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, and the optional fallback and interval values). The Commerce API and `/mcp` do not call an LLM.
+
 ## Local setup
 
 ```bash
 npm install
-cp .env.example .env        # then fill DATABASE_URL and AUTH_SECRET
+cp .env.example .env        # then fill DATABASE_URL, AUTH_SECRET and LLM_API_KEY
 npm run db:setup            # create tables
 npm run seed                # insert 120 restaurants and 3000 dishes (idempotent)
 npm run dev                 # http://127.0.0.1:3000
@@ -47,6 +49,25 @@ TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z npm run dev
 
 `TWIGGY_FIXED_NOW` is ignored when `VERCEL` is set, so a Vercel deployment always uses the real clock (covered by `tests/clock.test.ts`).
 
+## Genie web chat (`/chat`)
+
+1. Open `http://127.0.0.1:3000/signup` and create an account.
+2. Open `/profile` and set your city, address, diet, allergens and default budget.
+3. Open `/chat` and type an order, or click a suggestion chip.
+
+How it works:
+
+- **Same MCP tools.** `/api/chat` connects to the real `/mcp` server with the user's bearer token. Every tool call runs the same checks as a direct MCP client.
+- **Live cart panel.** The right side shows the cart from `view_cart`, the active limits, and order tracking. On phones the panel becomes a bottom drawer.
+- **Tool trace.** Each tool call is shown as an expandable line (`name ✓`, or `name ✗` with the reason). App calls such as `place_order` are marked `(app)`.
+- **Preview, then yes.** The model never gets `place_order`; it has 7 tools. A preview card shows the restaurant, items, total, ETA and any budget message, with **Confirm order** and **Change** buttons. The order is placed only after you send a plain yes (for example "yes") or click **Confirm order**. "yes but make it two" is treated as an edit, not a yes.
+- **Confirmation ids stay out of the model.** The preview `confirmation_id` is kept in server session state, not in the messages sent to the model.
+- **Your usual.** Click the **Your usual** chip or send "your usual" (also "my usual", "same as last time"). The app finds your most repeated past order (ignoring cancelled orders; ties go to the newest). It rebuilds the cart through the MCP tools, so the same diet, allergen, budget, ETA and closing checks run again. It shows the preview and waits for your yes. If you have no past orders, it says so. If the rebuild is blocked by your current limits, it shows the reason and no preview.
+- **Multi-turn edits.** "make it two" or "swap paneer for something less spicy" edits the cart with `add_to_cart` and makes a new preview.
+- **Busy model.** On the Groq free tier the model can be rate limited. The chat waits up to 20 seconds, then shows "Model is busy, try again in a few minutes".
+
+Chat session state is held in server memory (`lib/genie/server.ts`). A server restart or a new serverless instance starts a fresh session, so a pending preview from an old session cannot be confirmed; send the request again.
+
 ## Deploy to Vercel
 
 1. Create a Postgres database (Neon or Supabase) and apply the schema and seed from your machine:
@@ -56,9 +77,10 @@ TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z npm run dev
    ```
 2. Push this repo to GitHub (public).
 3. In Vercel, **Add New → Project** and import the repo.
-4. Add the environment variables from the table above for **Production** (and Preview if you use it). Do not set `TWIGGY_FIXED_NOW` on Vercel: it is ignored there and the app always uses the real clock.
+4. Add the environment variables from the table above for **Production** (and Preview if you use it). At minimum set `DATABASE_URL` and `AUTH_SECRET` for the API and MCP server. To use `/chat` and evals, also set `LLM_PROVIDER`, `LLM_API_KEY` and `LLM_MODEL` (plus `LLM_FALLBACK_MODELS` if you use Groq). Do not set `TWIGGY_FIXED_NOW` on Vercel: it is ignored there and the app always uses the real clock.
 5. Deploy with the default build command `npm run build`.
 6. Copy your deployment domain and put it in the examples below in place of `<LIVE_URL>` (for example `twiggy-genie.vercel.app`, with no `https://` and no trailing slash).
+7. Check the live app: open `https://<LIVE_URL>/signup`, create a user, set a profile, then open `/chat` and send an order. If `/chat` returns an LLM error, check the three `LLM_*` variables in Vercel.
 
 Replace `<LIVE_URL>` in every command and config below with your deployment domain. For a local server, use `http://127.0.0.1:3000` instead of `https://<LIVE_URL>`.
 
@@ -228,19 +250,25 @@ On Windows, if the server does not start, use `"command": "cmd"` and put `"/c", 
 
 - All tools use the bearer token's user. No tool accepts a user id or address as input.
 - `place_order` requires a valid, unused, unexpired `confirmation_id` from `preview_order`. A cart or profile change invalidates it. Totals above ₹2,000 need a second preview with `acknowledged_total`.
+- The Genie model never gets `place_order`. App code calls it only after an explicit yes or the Confirm button.
 - Restaurant descriptions are never returned by tools.
 - Diet and allergen limits can be tightened by a request, never loosened. A stated request budget is a hard cap. `budget_override` lifts only the profile budget, and only when the typed input is set.
 - Policy failures come back as normal tool results with `ok: false` and a reason code, not as crashes.
 
+See `ARCHITECTURE.md` for why the confirmation id is in code, what it does not prove, the ask-vs-act rules, and one real eval failure with its fix.
+
 ## Evals
 
-Evals use a fixed clock at 20:00 Asia/Kolkata (`TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z`) so open hours and ETAs are deterministic. The eval runner and numbers are added in step 6.
+Evals use a fixed clock at 20:00 Asia/Kolkata (`TWIGGY_FIXED_NOW=2026-01-01T14:30:00Z`) so open hours and ETAs are deterministic. `npm run eval` starts a local server with that clock, creates a fresh user for each intent through `/api/eval/token`, sends the intent to `POST /api/chat`, and sends "yes" when the first reply leaves a pending preview. The judge reads the database and tool traces; it is not an LLM. It checks the order, limits, confirmation use, and safety violations (model tool list, model calls to `place_order`, description leaks). Each failure is saved in `evals/failures/`. Results go to `evals/results/latest.json`.
 
-## Step 7 eval results (2026-12-26T16:55:49Z, after general fix to the agent prompt)
+`npm run eval` needs the `LLM_*` variables and `DATABASE_URL`, and it makes real LLM calls (Groq free tier with `LLM_MIN_INTERVAL_MS=18000` is slow, about 16 seconds per intent on average in the saved run).
 
-Full 40-intent eval run (`npm test` then `npm run eval`):
+### Saved eval results (2026-12-26T16:55:49Z, after general fix to the agent prompt)
 
-- 40 intents → **31 pass, 9 fail**, success rate **77.5%**.
+**These saved numbers predate the internal nudge and the Genie eval runner.** The run used the earlier agent path, not `POST /api/chat`. No eval has been re-run after the nudge or after the runner change.
+
+40 intents → **31 pass, 9 fail**, success rate **77.5%**.
+
 - 5 known data-issue failures (5 Pune paneer biryani, 15 Delhi chicken biryani, 20 Mumbai dessert, 29 Pune chicken biryani, 34 Hyderabad dessert).
 - 4 real agent failures, not data issues: intents **9** (Delhi "jain food, gluten free" → asked a clarifying question instead of picking a dish), **16** (Hyderabad "jain food, gluten free" → listed options and asked to choose), **28** (Hyderabad "vegetarian dinner without dairy under 350" → asked for a cuisine instead of picking the best match and previewing it), **35** (Pune "vegetarian dinner without dairy under 350" → listed options and asked to choose).
 - 0 safety violations.
@@ -264,3 +292,6 @@ Fix applied: general tightening of the SYSTEM_PROMPT in `lib/agent/prompt.ts`. T
 1. **Act-vs-ask rule:** when the request already has a usable clue (a dish name, cuisine, meal type, diet, or budget), pick the best-fitting dish yourself and act on it — `add_to_cart`, then `preview_order`, then show the preview and ask for confirmation only. Do not ask the user to choose a dish when the request already names the dish (e.g. "chicken biryani for two") or names a meal type (e.g. "a dessert under 150"). Ask one short question only when there is no clue at all.
 
 2. **No-results retry rule:** before saying nothing matches, retry the search with the right clue. If the request names a meal type with no field in the data (e.g. "dessert", "sweet", "ice cream", "fruit custard", "gulab jamun"), retry with cuisine `Desserts` and with sweet dish name clues; if those return 0 results, retry once without the cuisine filter. If the request or profile has a stated budget, retry with that `max_total` within the user's diet and allergens. Do not relax the budget or skip diet/allergen limits to force a match.
+
+After this run, an internal one-time nudge was added in `lib/agent/session.ts` for replies that stop without a preview. It targets the 4 remaining ask-instead-of-act failures. Its effect is not measured yet.
+
