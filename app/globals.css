@@ -332,3 +332,14 @@ button:disabled {
     display: block;
   }
 }
+
+/* Polish */
+.chat-head strong { font-size: 1.1rem; color: #b23c17; }
+.chat-main, .panel, .card { box-shadow: 0 2px 12px rgba(60, 30, 10, 0.06); }
+.bubble.user { border-bottom-right-radius: 4px; }
+.bubble.assistant { border-bottom-left-radius: 4px; }
+.empty { margin: auto; text-align: center; max-width: 420px; }
+.chips { justify-content: center; }
+.chips button { border-radius: 999px; font-size: 0.85rem; }
+.preview-card { box-shadow: 0 4px 16px rgba(178, 60, 23, 0.14); flex-shrink: 0; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid #b23c17; outline-offset: 2px; }

@@ -5,12 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ChatEvent } from '@/lib/genie/chat';
 import { authHeaders, clearToken, getToken } from '../_client/api';
-import {
-  renderMarkdown,
-  renderText,
-  stripHtml,
-} from './_render';
-import type { ReactNode } from 'react';
+import { renderMarkdown, renderText, userMessage } from './_render';
 
 type TraceItem = {
   name: string;
@@ -103,18 +98,6 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  function MarkdownText({ text }: { text: string }): ReactNode {
-    if (!text) return null;
-    const noHtml = stripHtml(text);
-    if (noHtml !== text) {
-      // Content contained raw HTML. Render only the safe plain text to avoid
-      // any markup injection, and keep bold markers stripped so they don't show.
-      return <span>{renderText(text)}</span>;
-    }
-    // Content had no raw HTML. Render inline markdown safely.
-    return <>{renderMarkdown(text)}</>;
-  }
-
   useEffect(() => {
     if (!getToken()) {
       router.replace('/login');
@@ -170,7 +153,6 @@ export default function ChatPage() {
     });
   }
 
-  const [previewMessage, setPreviewMessage] = useState<string | null>(null);
   function handleEvent(ev: ChatEvent) {
     switch (ev.type) {
       case 'session':
@@ -183,14 +165,7 @@ export default function ChatPage() {
         patchLast((m) => ({ ...m, text: ev.text }));
         break;
       case 'preview':
-        const nextPreview = ev.preview as unknown as PreviewView;
-        setPreview(nextPreview);
-        if (typeof nextPreview.message === 'string' && nextPreview.message.length > 0) {
-          // The card shows this line, so the chat text needs the same line.
-          setPreviewMessage(
-            stripHtml(nextPreview.message).replace(/Confirm with place_order./g, '').trim()
-          );
-        }
+        setPreview(ev.preview as unknown as PreviewView);
         break;
       case 'cart':
         setCart((ev.cart as CartView | null) ?? null);
@@ -222,7 +197,6 @@ export default function ChatPage() {
       setMessages((prev) => [...prev, { role: 'user', text: 'yes' }]);
     }
     setMessages((prev) => [...prev, { role: 'assistant', text: '', traces: [] }]);
-    setPreviewMessage(null);
     setPreview(null);
     try {
       const res = await fetch('/api/chat', {
@@ -304,7 +278,17 @@ export default function ChatPage() {
 
         <div className="chat-messages">
           {messages.length === 0 && (
-            <p className="muted">Say what you want to eat, for example: spicy veg under ₹300, 30 min, no peanuts.</p>
+            <div className="empty">
+              <h1>What are you craving?</h1>
+              <p className="muted">I follow your diet, allergies and budget. Nothing is ordered until you say yes.</p>
+              <div className="row chips">
+                {['Spicy veg under ₹300', 'Chicken biryani for two', 'A dessert under 150'].map((idea) => (
+                  <button key={idea} type="button" className="secondary" disabled={busy} onClick={() => send({ text: idea })}>
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           {messages.map((m, i) => (
             <div key={i} className={`bubble ${m.role}`}>
@@ -315,7 +299,7 @@ export default function ChatPage() {
                   ))}
                 </div>
               )}
-              {m.text && <MarkdownText text={m.text} />}
+              {m.text && (m.role === 'assistant' ? renderMarkdown(m.text) : m.text)}
               {m.role === 'assistant' && !m.text && busy && i === messages.length - 1 && (
                 <span className="muted">Genie is working...</span>
               )}
@@ -338,15 +322,9 @@ export default function ChatPage() {
                 Total: ₹{preview.total ?? '?'}
                 {preview.eta_min != null ? ` · ETA ${preview.eta_min} min` : ''}
               </div>
-              {preview.message && renderText(preview.message) !== '' && (
-                <div className="muted" data-testid="preview-message">
-                  {renderText(preview.message)}
-                </div>
-              )}
-              {preview.over_profile_budget && (
-                <div className="muted">
-                  Above your profile budget{preview.profile_budget != null ? ` (₹${preview.profile_budget})` : ''}.
-                </div>
+              {preview.message && <div className="muted">{userMessage(preview.message)}</div>}
+              {!preview.message && preview.over_profile_budget && (
+                <div className="muted">Above your profile budget.</div>
               )}
 
               <div className="row" style={{ marginTop: 10 }}>
